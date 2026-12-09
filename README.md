@@ -123,6 +123,27 @@ make deploy PI=<ssh-host>                                    # updates
 
 Open `http://<hostname>.local:8080` (or `http://10.42.0.1:8080` when on the AP).
 
+## Contributing / committing
+
+Checks run automatically on every commit via [pre-commit](https://pre-commit.com)
+(`.pre-commit-config.yaml`): whitespace/YAML hygiene, private-key and large-file
+guards, **gitleaks** secret scanning, **shellcheck**, `gofmt` + `go vet`, and a
+zrno-specific check (`tools/check-secrets.sh`) for private LAN IPs, hard-coded
+passwords and a non-noreply author email.
+
+```bash
+pre-commit install            # once per clone
+pre-commit run --all-files    # run everything manually
+```
+
+Put your own private words (Wi-Fi names, passwords, work domain) in a
+git-ignored `.secret-patterns` file, one regex per line — the check blocks them too.
+
+On GitHub, **Actions** (`.github/workflows/ci.yml`) runs the same checks on every
+push and pull request (except the private-pattern check, which needs your local
+`.secret-patterns`), then cross-compiles the dashboard for ARMv6 and attaches the
+binary to the run as a downloadable artifact.
+
 ## Pi Zero gotchas we hit
 
 - **Phones can't join the AP** — NetworkManager advertises WPA2/WPA3 transition

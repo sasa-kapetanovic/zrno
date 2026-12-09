@@ -45,9 +45,11 @@ write_state() {   # mode clients
 
 start_ap() {
   log "starting access point '$AP_CON'"
-  nmcli --wait 30 connection up "$AP_CON" >/dev/null \
-    && log "AP up: SSID $(nmcli -g 802-11-wireless.ssid connection show "$AP_CON"), 10.42.0.1" \
-    || log "failed to start AP"
+  if nmcli --wait 30 connection up "$AP_CON" >/dev/null; then
+    log "AP up: SSID $(nmcli -g 802-11-wireless.ssid connection show "$AP_CON"), 10.42.0.1"
+  else
+    log "failed to start AP"
+  fi
 }
 
 # Connect to the highest-priority known network that is currently visible.

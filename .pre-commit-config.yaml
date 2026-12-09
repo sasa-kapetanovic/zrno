@@ -1,0 +1,55 @@
+# pre-commit checks for zrno — enable once per clone:
+#   pre-commit install
+# Run on everything manually:
+#   pre-commit run --all-files
+repos:
+  # general hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-executables-have-shebangs
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+
+  # secret scanning (API keys, tokens, passwords ...)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # shell script linting
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1-1
+    hooks:
+      - id: shellcheck
+
+  - repo: local
+    hooks:
+      # zrno-specific: author email, private LAN IPs, and your own
+      # git-ignored .secret-patterns (Wi-Fi names, passwords, work domain)
+      - id: zrno-secrets
+        name: zrno private data check
+        entry: tools/check-secrets.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+
+      - id: gofmt
+        name: gofmt
+        entry: bash -c 'out=$(gofmt -l pocketops/dashboard); [ -z "$out" ] || { echo "not gofmt-ed:"; echo "$out"; exit 1; }'
+        language: system
+        files: \.go$
+        pass_filenames: false
+
+      - id: go-vet
+        name: go vet
+        entry: bash -c 'cd pocketops/dashboard && go vet ./...'
+        language: system
+        files: \.go$
+        pass_filenames: false

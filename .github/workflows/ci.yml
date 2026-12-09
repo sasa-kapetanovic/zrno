@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: pre-commit checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: pocketops/dashboard/go.mod
+          cache-dependency-path: pocketops/dashboard/go.sum
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: pre-commit/action@v3.0.1
+        env:
+          # needs the private, git-ignored .secret-patterns and a local git
+          # identity — runs on the developer's laptop only
+          SKIP: zrno-secrets
+
+  build:
+    name: build dashboard (ARMv6)
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: pocketops/dashboard/go.mod
+          cache-dependency-path: pocketops/dashboard/go.sum
+
+      - name: Build for Pi Zero W
+        run: make -C pocketops build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pocketops-dashboard-armv6
+          path: pocketops/build/pocketops-dashboard
+          retention-days: 30

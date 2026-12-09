@@ -12,3 +12,6 @@ image/
 
 # personal SSH key used by flash.sh
 id_*.pub
+
+# private patterns for .githooks/pre-commit
+.secret-patterns

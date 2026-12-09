@@ -13,7 +13,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 IMG="$HERE/image/2026-12-05-raspios-trixie-armhf-lite.img.xz"
 # SSH public key: $PUBKEY, else id_*.pub next to this script, else the sudo user's ~/.ssh
 USER_HOME=$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)
-PUBKEY_FILE=${PUBKEY:-$(ls "$HERE"/id_*.pub "$USER_HOME"/.ssh/id_*.pub 2>/dev/null | head -1)}
+PUBKEY_FILE=${PUBKEY:-}
+if [[ -z $PUBKEY_FILE ]]; then
+  for f in "$HERE"/id_*.pub "$USER_HOME"/.ssh/id_*.pub; do
+    [[ -f $f ]] && { PUBKEY_FILE=$f; break; }
+  done
+fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -24,8 +29,8 @@ DEV="${1:-}"
 [[ -f "$PUBKEY_FILE" ]] || die "no SSH public key found (set PUBKEY=/path/to/key.pub)"
 
 name=$(basename "$DEV")
-[[ "$(cat /sys/block/$name/removable 2>/dev/null)" == 1 ]] || die "$DEV is not a removable disk - refusing"
-bytes=$(( $(cat /sys/block/$name/size) * 512 ))
+[[ "$(cat /sys/block/"$name"/removable 2>/dev/null)" == 1 ]] || die "$DEV is not a removable disk - refusing"
+bytes=$(( $(cat /sys/block/"$name"/size) * 512 ))
 (( bytes > 0 )) || die "$DEV has no media (card not detected)"
 (( bytes < 256*1000**3 )) || die "$DEV is bigger than 256 GB - refusing, are you sure it's the SD card?"
 
