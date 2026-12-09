@@ -1,0 +1,14 @@
+# secrets — never commit
+wifi.conf
+pocketops/ap-password
+pocketops/dashboard-password
+*.env
+
+# build output / downloads
+pocketops/build/
+image/
+*.img
+*.img.xz
+
+# personal SSH key used by flash.sh
+id_*.pub

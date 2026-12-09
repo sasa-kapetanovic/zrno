@@ -1,0 +1,14 @@
+[Unit]
+Description=PocketOps Wi-Fi fallback (client mode, or own access point)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/pocketops-wifi
+ExecStart=/usr/local/sbin/pocketops-wifi
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
