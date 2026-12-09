@@ -155,12 +155,35 @@ binary to the run as a downloadable artifact.
 
 ## Roadmap
 
-- [x] Wi-Fi fallback with own access point
-- [x] Read-only dashboard
-- [ ] Actions with login: add Wi-Fi networks, change priorities, restart services
-- [ ] Remote access via Tailscale
-- [ ] Bluetooth / BLE sensor scanner
-- [ ] Hardware sensors (temperature, GPS, battery)
+zrno grows as **one binary with modules**, not separate services: a shared core
+(HTTP server, login, UI shell, privacy mode, live updates) plus `Pocket*` modules
+that each add their own API routes and UI tab, and can be switched off in config.
+That keeps the Pi Zero's 427 MiB of RAM and single core free.
+
+```
+zrno
+├── core           # server, auth, UI shell, SSE
+├── PocketOps      # system monitoring            ✅ done
+├── PocketNet      # network diagnostic tools
+├── PocketDrop     # local file sharing
+├── PocketDocs     # offline documentation
+├── PocketRunner   # scheduled automation
+└── PocketSensors  # hardware monitoring
+```
+
+1. [x] Wi-Fi fallback with own access point
+2. [x] PocketOps — read-only dashboard
+3. [ ] **zrno core** — split the dashboard into core + PocketOps module
+4. [ ] **PocketNet** — ping, DNS lookup, traceroute, port/HTTP check
+       *(no network scanning on networks you don't own)*
+5. [ ] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
+       first module that writes, so it comes with proper login and actions
+       (add Wi-Fi networks, restart services), upload limits and its own folder
+6. [ ] **PocketSensors** — Bluetooth LE sensors first (built-in radio, no wiring),
+       wired sensors later
+7. [ ] **PocketRunner** — UI over systemd timers: what ran, when, with what result
+8. [ ] **PocketDocs** — own notes/cheat sheets offline (big references → Kiwix)
+9. [ ] Remote access via Tailscale
 
 ## License
 
