@@ -29,6 +29,7 @@ func main() {
 	addr := flag.String("addr", envOr("POCKETOPS_ADDR", ":8080"), "listen address")
 	iface := flag.String("iface", envOr("POCKETOPS_IFACE", "wlan0"), "Wi-Fi interface")
 	noAuth := flag.Bool("no-auth", false, "disable login (local testing only)")
+	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules to enable: "all", "none" or a list like "net"`)
 	flag.Parse()
 
 	user := envOr("POCKETOPS_USER", "kapa")
@@ -61,6 +62,10 @@ func main() {
 			return
 		}
 		writeJSON(w, map[string]any{"units": logUnits(), "lines": lines})
+	})
+	modules := mountModules(mux, *iface, *mods)
+	mux.HandleFunc("GET /api/modules", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, modules)
 	})
 	web, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(web)))

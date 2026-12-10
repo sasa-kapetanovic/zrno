@@ -244,7 +244,9 @@ $("#logprio").onchange = loadLogs;
 // ---------- tabs ----------
 let current = "overview";
 const loaders = { network: loadNetwork, services: loadServices, logs: loadLogs };
+const privacyHooks = [];
 function show(tab) {
+  if (!(tab in loaders) && tab !== "overview") tab = "overview";
   current = tab;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("on", s.id === tab));
@@ -253,6 +255,50 @@ function show(tab) {
   history.replaceState(null, "", "#" + tab);
 }
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+
+// ---------- modules (Pocket*) ----------
+// Each enabled module gets a nav button and an empty <section>; its tab.js
+// fills the section and calls zrno.tab(id, { load, onPrivacy }).
+window.zrno = {
+  esc, ip, mac, getJSON,
+  isPrivate: () => privacy,
+  tab(id, { load, onPrivacy } = {}) {
+    if (load) {
+      loaders[id] = load;
+      if (current === id) load();
+    }
+    if (onPrivacy) privacyHooks.push(onPrivacy);
+  },
+};
+async function loadModules() {
+  let mods = [];
+  try { mods = await getJSON("api/modules"); } catch { return; }
+  const nav = $("#tabs"), main = $("main");
+  const waits = mods.map((m) => {
+    const b = document.createElement("button");
+    b.dataset.tab = m.id;
+    b.textContent = m.title;
+    b.onclick = () => show(m.id);
+    nav.insertBefore(b, nav.querySelector('[data-tab="services"]'));
+    const sec = document.createElement("section");
+    sec.id = m.id;
+    sec.className = "tab";
+    main.append(sec);
+    if (m.css) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = `m/${m.id}/tab.css`;
+      document.head.append(l);
+    }
+    return new Promise((ok) => {
+      const sc = document.createElement("script");
+      sc.src = `m/${m.id}/tab.js`;
+      sc.onload = sc.onerror = ok;
+      document.body.append(sc);
+    });
+  });
+  await Promise.all(waits);
+}
 
 // ---------- live data ----------
 async function start() {
@@ -276,6 +322,7 @@ function setPrivacy(on) {
   b.title = on ? "Wi-Fi names, IPs and MACs are masked" : "Mask Wi-Fi names, IPs and MACs (for screenshots)";
   loadNetwork();
   if (current === "logs") loadLogs();
+  privacyHooks.forEach((f) => f());
 }
 $("#privacy").onclick = () => setPrivacy(!privacy);
 setPrivacy(privacy);
@@ -288,4 +335,4 @@ window.addEventListener("resize", renderMetrics);
 loadSystem();
 loadNetwork();
 start();
-show(location.hash.slice(1) in loaders || location.hash === "#overview" ? location.hash.slice(1) : "overview");
+loadModules().then(() => show(location.hash.slice(1) || "overview"));

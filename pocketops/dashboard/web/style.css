@@ -44,7 +44,7 @@ body {
 .live.on { background: var(--accent); box-shadow: 0 0 0 0 var(--accent); animation: pulse 2s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 
-nav { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; }
+nav { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 .top { padding-inline: max(16px, calc((100% - 1100px) / 2 + 16px)); } /* align with main */
 nav button {
   background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px;

@@ -1,0 +1,39 @@
+/* PocketNet "Devices" tab */
+#net-scan { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+#net-scan:disabled { opacity: .6; cursor: progress; }
+.net-chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.net-status { align-self: center; font-family: var(--mono); }
+.net-bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 8px; visibility: hidden; }
+.net-bar.on { visibility: visible; }
+.net-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+#net-table .badge { margin-right: 4px; vertical-align: middle; }
+.net-tag {
+  font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 99px;
+  border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}
+.net-tag.self { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.net-tag.gw { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
+.net-ports { display: flex; flex-wrap: wrap; gap: 4px; }
+.net-port {
+  font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--text); text-decoration: none; white-space: nowrap;
+}
+.net-port b { color: var(--amber); font-weight: 600; }
+a.net-port:hover { border-color: var(--accent); }
+tr.net-off td { opacity: .55; }
+.net-note { margin: 10px 0 0; }
+#net-table td:first-child { overflow-wrap: anywhere; }
+
+/* phone: each device becomes a small stacked card instead of a wide row */
+@media (max-width: 520px) {
+  #net-table, #net-table tbody { display: block; }
+  #net-table tr:first-child { display: none; } /* header */
+  #net-table tr {
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  #net-table tr:last-child { border-bottom: 0; }
+  #net-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  #net-table td.hide-sm { display: none; }
+  #net-table td:first-child { grid-column: 1 / -1; }
+}

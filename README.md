@@ -11,7 +11,14 @@ Its first module is **PocketOps**:
 - 📶 **Wi-Fi fallback** — joins the best known network; if none is around it
   starts its own access point (`PocketOps`, `10.42.0.1`) and keeps looking.
 - 📊 **Dashboard** — live CPU, memory, temperature, network, services and logs,
-  in a single ~6 MB Go binary with the UI embedded. Works offline.
+  in a single ~7 MB Go binary with the UI embedded. Works offline.
+
+Its second module is **PocketNet**:
+
+- 🔎 **Devices** — press *Scan network* to see what's on the network the Pi is
+  on: IP, MAC, maker, name (DHCP lease / mDNS / reverse DNS) and which common
+  ports are open (ssh, http, smb, printer, …). On the access point that's
+  simply "who is connected to my Pi".
 
 > Infrastructure budget: 0 €. Cloud dependency: none.
 > High availability: as long as the power bank lasts. 😄
@@ -66,18 +73,48 @@ Measured on a Pi Zero W (1 GHz ARMv6, 427 MiB usable RAM):
 | Whole Pi CPU with dashboard open | ~10 % |
 | Wi-Fi fallback service | ~1.3 % CPU, < 1 MiB |
 
+## PocketNet device scan
+
+Runs as the same unprivileged user, no root and no raw sockets:
+
+1. **Sweep** — one 1-byte UDP packet to every address of the Pi's own subnet;
+   to send it the kernel must ARP for the address.
+2. **Collect** — read the kernel's neighbour table over netlink; whoever
+   answered the ARP is online (with its MAC).
+3. **Identify** — maker from the MAC prefix (embedded IEEE table, streamed from
+   a 330 KB gzip instead of kept in RAM; phones' random MACs are flagged), name
+   from the AP's DHCP leases, avahi (mDNS) over D-Bus, or reverse DNS.
+4. **Ports** (optional) — TCP connect to 20 common ports, 32 at a time, 0.8 s timeout.
+
+Guardrails: the target is always the Pi's own on-link subnet, capped at a /24
+(you can't type in a target); scans only run on button press, one at a time,
+with a 10 s cooldown. A /24 takes ~5–10 s; the port check adds ~1 s per few devices.
+"Online" means it answered ARP within the last ~30 s (the kernel's cache).
+
+## Modules
+
+Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
+(in `/etc/pocketops/dashboard.env`) or `-modules`: `all` (default), `none`,
+or a list like `net`. Each module implements a small Go interface
+(`modules.go`: id, title, routes under `/api/<id>/`, embedded UI files served
+at `/m/<id>/`), and its `tab.js` registers a tab with the core UI through
+`window.zrno`.
+
 ## Repository layout
 
 ```
 flash.sh                     write Raspberry Pi OS to a microSD + preconfigure it (cloud-init)
 pocketops/
 ├── Makefile                 build (cross-compile) / deploy / logs
-├── dashboard/               Go web dashboard (UI in dashboard/web)
+├── dashboard/               Go web dashboard (core UI in dashboard/web)
+│   ├── modules.go           module interface + registry
+│   └── pocketnet/           PocketNet module (device scan, its own web/ tab)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic
 │   ├── install.sh           one-time setup on the Pi: AP profile, priorities, fallback service
 │   └── install-dashboard.sh dashboard install (run by `make deploy`)
 └── systemd/                 service units
+tools/gen-oui.sh             refresh PocketNet's MAC vendor table
 pictures/                    screenshots
 ```
 
@@ -174,8 +211,9 @@ zrno
 1. [x] Wi-Fi fallback with own access point
 2. [x] PocketOps — read-only dashboard
 3. [ ] **zrno core** — split the dashboard into core + PocketOps module
-4. [ ] **PocketNet** — ping, DNS lookup, traceroute, port/HTTP check
-       *(no network scanning on networks you don't own)*
+4. [ ] **PocketNet** — ✅ device scan + common-port check of the Pi's own subnet;
+       next: ping, DNS lookup, traceroute, HTTP check
+       *(only the network the Pi is on — never arbitrary targets)*
 5. [ ] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
        first module that writes, so it comes with proper login and actions
        (add Wi-Fi networks, restart services), upload limits and its own folder
