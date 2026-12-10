@@ -1,74 +1,141 @@
 "use strict";
 // PocketNet "Devices" tab. Loaded by the core UI (app.js) via window.zrno.
 (() => {
-  const { esc, ip, mac, getJSON, isPrivate } = window.zrno;
+  const { esc, ip, mac, getJSON, ssid, isPrivate } = window.zrno;
   const sec = document.getElementById("net");
   sec.innerHTML = `
     <article class="card">
       <div class="toolbar">
+        <select id="net-net" title="network"></select>
+        <button id="net-rename" type="button" title="Name this network">✎</button>
         <button id="net-scan" type="button">Scan network</button>
         <label class="net-chk"><input type="checkbox" id="net-ports" checked> check common ports</label>
-        <span class="net-status desc" id="net-status"></span>
       </div>
+      <div class="net-status desc" id="net-status"></div>
       <div class="net-bar" id="net-barbox"><i id="net-bar"></i></div>
       <table id="net-table"></table>
       <p class="desc net-note">Scans only the network the Pi is on (at most 254 addresses), only when you press the button.
-        "Online" means it answered within the last ~30 s. Port check tries <span id="net-portlist"></span>.</p>
+        "Online" means it answered within the last ~30 s. Port check tries <span id="net-portlist"></span>.
+        Tap ✎ to name a device or network.</p>
+    </article>
+    <article class="card">
+      <h2>Changes <span class="desc" id="net-keep"></span></h2>
+      <table id="net-events"></table>
     </article>`;
 
   const $ = (s) => sec.querySelector(s);
-  let state = null, timer = null;
+  const XH = { "X-Zrno": "1" };
+  let nets = { current: "", networks: [] }, selected = "", data = null, timer = null;
   const http = { 80: "http", 8080: "http", 8123: "http", 5000: "http", 443: "https", 8443: "https" };
   const phaseText = {
-    sweep: "looking for devices", wait: "waiting for answers", names: "resolving names", ports: "checking ports",
+    sweep: "looking for devices", wait: "waiting for answers", names: "resolving names",
+    ports: "checking ports", save: "saving",
+  };
+  const evText = {
+    new: ["new device", "warn"], joined: ["joined", "ok"], left: ["left", ""], ip: ["new IP", ""],
+    port_open: ["port opened", "warn"], port_closed: ["port closed", ""],
   };
 
   function ago(t) {
     const s = Math.max(0, Math.round(Date.now() / 1000 - t));
-    return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
+    return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago`
+      : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
   }
-  // privacy mode: host names often contain people's names ("Ana's iPhone")
-  const hostname = (d) => (isPrivate() && d.name && !d.self ? `host-${d.ip.split(".").pop()}` : d.name);
+  const hm = { hour: "2-digit", minute: "2-digit" };
+  const when = (t) => {
+    const d = new Date(t * 1000);
+    return Date.now() / 1000 - t < 86400 ? d.toLocaleTimeString([], hm)
+      : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString([], hm);
+  };
+  // privacy mode: names and labels often contain people's names ("Ana's iPhone")
+  const priv = (d, text) => (isPrivate() && text && !d.self ? `host-${d.ip.split(".").pop()}` : text);
+  const netName = (n) => n.label || ssid(n.ssid) || (isPrivate() ? "network" : n.subnet);
 
+  // ---- networks ----
+  async function loadNetworks() {
+    try { nets = await getJSON("api/net/networks"); } catch { return; }
+    if (!selected || !nets.networks.some((n) => n.id === selected)) {
+      selected = nets.networks.some((n) => n.id === nets.current) ? nets.current : nets.networks[0]?.id || "";
+    }
+    $("#net-keep").textContent = `· last ${nets.keepDays} days`;
+    renderNetworks();
+  }
+  function renderNetworks() {
+    const sel = $("#net-net");
+    sel.innerHTML = nets.networks.length
+      ? nets.networks.map((n) => `<option value="${esc(n.id)}">${esc(netName(n))}${n.id === nets.current ? " · here" : ""}
+          (${n.online}/${n.devices})</option>`).join("")
+      : `<option value="">no networks yet — scan one</option>`;
+    sel.value = selected;
+    $("#net-rename").disabled = !selected;
+  }
+  $("#net-net").onchange = (e) => { selected = e.target.value; load(); };
+
+  async function label(kind, id, current) {
+    const v = prompt(kind === "network" ? "Name this network (e.g. Office)" : "Name this device (e.g. Printer)", current || "");
+    if (v === null) return;
+    const r = await fetch("api/net/label", {
+      method: "POST", headers: { ...XH, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, id, label: v }),
+    });
+    if (!r.ok) { alert((await r.text()).trim()); return; }
+    await loadNetworks();
+    load();
+  }
+  $("#net-rename").onclick = () => {
+    const n = nets.networks.find((x) => x.id === selected);
+    if (n) label("network", n.id, n.label);
+  };
+
+  // ---- devices ----
   function render() {
-    const s = state;
+    const s = data;
     if (!s) return;
+    const p = s.progress, last = s.lastScan;
     const btn = $("#net-scan");
-    btn.disabled = s.running;
-    btn.textContent = s.running ? "Scanning…" : "Scan network";
-    $("#net-portlist").textContent = (s.portList || []).map((p) => p.port).join(", ");
+    btn.disabled = p.running;
+    btn.textContent = p.running ? "Scanning…" : "Scan network";
+    $("#net-portlist").textContent = (s.portList || []).map((x) => x.port).join(", ");
 
-    const pct = s.running && s.total ? Math.min(100, (100 * s.done) / s.total) : s.running ? 100 : 0;
-    $("#net-barbox").classList.toggle("on", s.running);
+    const pct = p.running && p.total ? Math.min(100, (100 * p.done) / p.total) : p.running ? 100 : 0;
+    $("#net-barbox").classList.toggle("on", p.running);
     $("#net-bar").style.width = pct + "%";
 
-    const online = (s.devices || []).filter((d) => d.online).length;
-    $("#net-status").innerHTML = s.running
-      ? `${esc(phaseText[s.phase] || s.phase)}${s.total ? ` · ${s.done}/${s.total}` : ""}`
-      : s.error
-        ? `<span class="bad-text">${esc(s.error)}</span>`
-        : s.finished
-          ? `${online} online · ${esc(ip(s.subnet))} · ${ago(s.finished)} (${s.finished - s.started}s)`
+    const online = s.devices.filter((d) => d.online).length;
+    const here = selected && selected === nets.current;
+    $("#net-status").innerHTML = p.running
+      ? `${esc(phaseText[p.phase] || p.phase)}${p.total ? ` · ${p.done}/${p.total}` : ""}`
+      : p.error
+        ? `<span class="bad-text">${esc(p.error)}</span>`
+        : last
+          ? `${online} online · ${s.devices.length} known · scanned ${ago(last.finished)} (${last.finished - last.started}s)`
+            + (here ? "" : ' · <span class="warn-text">not the network the Pi is on now</span>')
           : "not scanned yet";
 
-    const rows = (s.devices || []).map((d) => {
+    // "new" = first seen in the latest scan, but not on the very first scan of a network
+    const firstScan = last && s.devices.every((d) => d.firstSeen >= last.started);
+    const rows = s.devices.map((d) => {
+      const isNew = last && !firstScan && !d.self && d.firstSeen >= last.started;
       const tags = [
         d.self && '<span class="net-tag self">this Pi</span>',
         d.gateway && '<span class="net-tag gw">router</span>',
+        isNew && '<span class="net-tag new">new</span>',
         d.randomMac && '<span class="net-tag">private MAC</span>',
       ].filter(Boolean).join(" ");
-      const title = hostname(d) || d.vendor || (d.randomMac ? "phone / laptop?" : "unknown");
+      const title = priv(d, d.label) || priv(d, d.name) || d.vendor || (d.randomMac ? "phone / laptop?" : "unknown");
+      const sub = [d.label && priv(d, d.name), d.vendor !== title && d.vendor].filter(Boolean).join(" · ");
       const ports = d.ports == null ? '<span class="desc">—</span>'
         : d.ports.length === 0 ? '<span class="desc">none open</span>'
-          : d.ports.map((p) => {
-            const label = `<b>${p.port}</b> ${esc(p.service)}`;
-            return http[p.port] && !isPrivate()
-              ? `<a class="net-port" href="${http[p.port]}://${esc(d.ip)}:${p.port}/" target="_blank" rel="noopener">${label}</a>`
-              : `<span class="net-port">${label}</span>`;
+          : d.ports.map((x) => {
+            const lbl = `<b>${x.port}</b> ${esc(x.service)}`;
+            return http[x.port] && !isPrivate() && d.online
+              ? `<a class="net-port" href="${http[x.port]}://${esc(d.ip)}:${x.port}/" target="_blank" rel="noopener">${lbl}</a>`
+              : `<span class="net-port">${lbl}</span>`;
           }).join("");
       return `<tr class="${d.online ? "" : "net-off"}">
-        <td><span class="badge ${d.online ? "ok" : ""}"></span>${esc(title)} ${tags}
-          <div class="desc">${esc(hostname(d) ? d.vendor : "")}</div></td>
+        <td><span class="badge ${d.online ? "ok" : ""}"></span>${esc(title)}
+          <button class="net-edit" type="button" data-id="${esc(d.id)}" title="Name this device">✎</button> ${tags}
+          <div class="desc">${esc(sub)}</div></td>
         <td class="mono">${esc(ip(d.ip))}</td>
         <td class="mono hide-sm">${esc(mac(d.mac))}</td>
         <td><div class="net-ports">${d.self ? '<span class="desc">—</span>' : ports}</div></td>
@@ -77,26 +144,60 @@
     $("#net-table").innerHTML = rows
       ? `<tr><th>Device</th><th>IP</th><th class="hide-sm">MAC</th><th>Open ports</th><th class="hide-sm">Seen</th></tr>${rows}`
       : "";
+    $("#net-table").querySelectorAll(".net-edit").forEach((b) => {
+      const d = s.devices.find((x) => x.id === b.dataset.id);
+      b.onclick = () => label("device", d.id, d.label);
+    });
 
     clearTimeout(timer);
-    if (s.running) timer = setTimeout(load, 1000);
+    if (p.running) timer = setTimeout(poll, 1000);
+  }
+
+  function renderEvents(ev) {
+    const rows = ev.map((e) => {
+      const [txt, cls] = evText[e.kind] || [e.kind, ""];
+      const who = isPrivate() ? `host-${e.ip.split(".").pop()}` : e.device;
+      const detail = e.kind === "ip" ? ip(e.detail) : e.kind.startsWith("port") ? e.detail : "";
+      return `<tr><td class="desc mono">${esc(when(e.t))}</td>
+        <td><span class="badge ${cls}">${esc(txt)}</span></td>
+        <td>${esc(who)} <span class="desc">${esc(detail)}</span></td></tr>`;
+    }).join("");
+    $("#net-events").innerHTML = rows || '<tr><td class="desc">No changes yet. They show up from the second scan on.</td></tr>';
   }
 
   async function load() {
-    try { state = await getJSON("api/net/devices"); } catch { return; }
+    const q = "?network=" + encodeURIComponent(selected);
+    try { data = await getJSON("api/net/devices" + q); } catch { return; }
     render();
+    try { renderEvents(await getJSON("api/net/events" + q + "&limit=100")); } catch { /* keep old */ }
+  }
+
+  // while scanning: poll progress; when done, jump to the scanned network
+  let wasRunning = false;
+  async function poll() {
+    await load();
+    const p = data?.progress;
+    if (wasRunning && p && !p.running) {
+      await loadNetworks();
+      if (p.network && p.network !== selected) { selected = p.network; renderNetworks(); await load(); }
+    }
+    wasRunning = !!p?.running;
   }
 
   $("#net-scan").onclick = async () => {
     const q = $("#net-ports").checked ? "?ports=1" : "";
-    const r = await fetch("api/net/scan" + q, { method: "POST", headers: { "X-Zrno": "1" } });
+    const r = await fetch("api/net/scan" + q, { method: "POST", headers: XH });
     if (!r.ok) {
       $("#net-status").innerHTML = `<span class="warn-text">${esc((await r.text()).trim())}</span>`;
       return;
     }
-    state = await r.json();
-    render();
+    wasRunning = true;
+    poll();
   };
 
-  window.zrno.tab("net", { load, onPrivacy: render });
+  async function open() {
+    await loadNetworks();
+    await poll();
+  }
+  window.zrno.tab("net", { load: open, onPrivacy: () => { renderNetworks(); load(); } });
 })();

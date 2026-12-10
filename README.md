@@ -11,7 +11,7 @@ Its first module is **PocketOps**:
 - 📶 **Wi-Fi fallback** — joins the best known network; if none is around it
   starts its own access point (`PocketOps`, `10.42.0.1`) and keeps looking.
 - 📊 **Dashboard** — live CPU, memory, temperature, network, services and logs,
-  in a single ~7 MB Go binary with the UI embedded. Works offline.
+  in a single ~11 MB Go binary with the UI embedded. Works offline.
 
 Its second module is **PocketNet**:
 
@@ -19,6 +19,9 @@ Its second module is **PocketNet**:
   on: IP, MAC, maker, name (DHCP lease / mDNS / reverse DNS) and which common
   ports are open (ssh, http, smb, printer, …). On the access point that's
   simply "who is connected to my Pi".
+- 🗂️ **Per-network history** — every network (home, office, hotspot, …) keeps
+  its own device list, your names for devices, and a 30-day log of changes:
+  new device, joined, left, new IP, port opened/closed.
 
 > Infrastructure budget: 0 €. Cloud dependency: none.
 > High availability: as long as the power bank lasts. 😄
@@ -57,7 +60,7 @@ power on ──► look for known Wi-Fi (90 s)
 
 | | |
 |---|---|
-| Backend | Go, single static binary (`GOARM=6`), one dependency (`godbus/dbus`) |
+| Backend | Go, single static binary (`GOARM=6`), two dependencies (`godbus/dbus`, pure-Go SQLite `modernc.org/sqlite`) |
 | Frontend | plain HTML/CSS/JS embedded with `go:embed`, no CDN — works on the AP with no internet |
 | Live data | Server-Sent Events every 2 s, 30 min history in a RAM ring buffer |
 | System data | `/proc`, `/sys`, and NetworkManager + systemd over **D-Bus** (no `nmcli`/`systemctl` spawning) |
@@ -91,6 +94,30 @@ Guardrails: the target is always the Pi's own on-link subnet, capped at a /24
 with a 10 s cooldown. A /24 takes ~5–10 s; the port check adds ~1 s per few devices.
 "Online" means it answered ARP within the last ~30 s (the kernel's cache).
 
+## Storage
+
+One SQLite database for the whole box, `/var/lib/zrno/zrno.db` (systemd
+`StateDirectory`, the only writable path for the service). The core
+(`dashboard/store`) opens it and runs each module's migrations; modules
+own their tables (`net_*` for PocketNet).
+
+It's written to move to **PostgreSQL** later (central server that many boxes
+report to), so the SQL stays portable:
+
+- queries use `?` placeholders — the store rebinds them to `$1…` for Postgres
+- IDs are text UUIDs, unique across boxes: random time-ordered UUIDv7 for
+  events (scans), deterministic hashes for real-world things (a network =
+  router MAC + subnet, a device = network + MAC), so two boxes that see the
+  same network produce the same ids and their data merges
+- time is `INTEGER` unix seconds, booleans `INTEGER` 0/1, `STRICT` tables
+- upserts via `INSERT … ON CONFLICT … DO UPDATE`; no JSON/date SQL functions
+- only the migrations are per dialect
+
+A network is recognised by its **router's MAC + subnet** (on its own access
+point the Pi itself is the router), so the same Wi-Fi name in two places is two
+networks. Scans and events older than `POCKETNET_KEEP_DAYS` (default 30) are
+deleted after each scan; devices and their names are kept.
+
 ## Modules
 
 Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
@@ -108,6 +135,7 @@ pocketops/
 ├── Makefile                 build (cross-compile) / deploy / logs
 ├── dashboard/               Go web dashboard (core UI in dashboard/web)
 │   ├── modules.go           module interface + registry
+│   ├── store/               storage core (SQLite now, PostgreSQL-ready)
 │   └── pocketnet/           PocketNet module (device scan, its own web/ tab)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic

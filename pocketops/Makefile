@@ -12,7 +12,7 @@ build:
 
 # Run on the laptop for UI work: http://localhost:8080
 run-local:
-	cd dashboard && go run . -no-auth -addr 127.0.0.1:8080 \
+	cd dashboard && go run . -no-auth -addr 127.0.0.1:8080 -db ../build/zrno-local.db \
 		-iface $$(ip route show default | awk '{print $$5; exit}')
 
 # Build, copy to the Pi and (re)start services.

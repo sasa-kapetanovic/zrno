@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"pocketops/dashboard/pocketnet"
+	"pocketops/dashboard/store"
 )
 
 // module is what a Pocket* package provides.
@@ -27,26 +28,38 @@ type moduleInfo struct {
 	CSS   bool   `json:"css"`
 }
 
-// availableModules lists every module compiled into the binary.
-func availableModules(iface string) []module {
-	return []module{
-		pocketnet.New(iface),
+// availableModules lists every module compiled into the binary, as
+// constructors so a disabled module costs nothing (no tables, no goroutines).
+func availableModules(iface string, db *store.DB) map[string]func() (module, error) {
+	return map[string]func() (module, error){
+		"net": func() (module, error) {
+			return pocketnet.New(iface, db, func() string { return networkInfo(iface).SSID })
+		},
 	}
 }
 
+var moduleOrder = []string{"net"}
+
 // mountModules registers the enabled modules ("net,foo", "all" or "none").
-func mountModules(mux *http.ServeMux, iface, enabled string) []moduleInfo {
+// A module that fails to start is logged and skipped; the rest keep working.
+func mountModules(mux *http.ServeMux, iface string, db *store.DB, enabled string) []moduleInfo {
 	want := map[string]bool{}
 	for _, id := range strings.Split(enabled, ",") {
 		want[strings.TrimSpace(id)] = true
 	}
+	avail := availableModules(iface, db)
 	infos := []moduleInfo{}
-	for _, m := range availableModules(iface) {
-		if !want["all"] && !want[m.ID()] {
+	for _, id := range moduleOrder {
+		if !want["all"] && !want[id] {
+			continue
+		}
+		m, err := avail[id]()
+		if err != nil {
+			log.Printf("module %s disabled: %v", id, err)
 			continue
 		}
 		assets := m.Assets()
-		_, err := fs.Stat(assets, "tab.css")
+		_, err = fs.Stat(assets, "tab.css")
 		m.Register(mux)
 		mux.Handle("GET /m/"+m.ID()+"/", http.StripPrefix("/m/"+m.ID()+"/", http.FileServer(http.FS(assets))))
 		infos = append(infos, moduleInfo{ID: m.ID(), Title: m.Title(), CSS: err == nil})

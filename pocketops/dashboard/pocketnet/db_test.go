@@ -1,0 +1,79 @@
+package pocketnet
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"pocketops/dashboard/store"
+)
+
+func TestSaveScanEvents(t *testing.T) {
+	db, err := store.OpenSQLite(filepath.Join(t.TempDir(), "z.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Migrate("pocketnet", migrations); err != nil {
+		t.Fatal(err)
+	}
+	n := &netDB{db}
+	ctx := context.Background()
+	fp := fingerprint{GatewayMAC: "aa:00:00:00:00:01", Subnet: "10.9.0.0/24", SSID: "Test"}
+	scan := func(t0 int64, devs ...seenDevice) string {
+		id, err := n.saveScan(ctx, scanResult{Net: fp, Started: t0, Finished: t0 + 5, WithPorts: true, Devices: devs}, 30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	router := seenDevice{MAC: "aa:00:00:00:00:01", IP: "10.9.0.1", Ports: []Port{{22, "ssh"}}}
+	phone := seenDevice{MAC: "da:00:00:00:00:02", IP: "10.9.0.50", RandomMAC: true, Ports: []Port{}}
+
+	id := scan(1000, router, phone) // both new
+	scan(2000, router)              // phone left
+	router2 := router
+	router2.Ports = []Port{{22, "ssh"}, {80, "http"}} // port opened
+	phone2 := phone
+	phone2.IP = "10.9.0.51" // phone back with new IP
+	scan(3000, router2, phone2)
+
+	ev, err := n.events(id, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, e := range ev {
+		got[e.Kind]++
+	}
+	want := map[string]int{"new": 0, "left": 1, "joined": 1, "ip": 1, "port_open": 1}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s events = %d, want %d (all: %v)", k, got[k], v, got)
+		}
+	}
+
+	nets, _ := n.networks()
+	if len(nets) != 1 || nets[0].Devices != 2 || nets[0].Online != 2 || nets[0].SSID != "Test" {
+		t.Fatalf("networks: %+v", nets)
+	}
+	ds, _ := n.devices(id)
+	for _, d := range ds {
+		if d.MAC == router.MAC && len(d.Ports) != 2 {
+			t.Fatalf("router ports %v", d.Ports)
+		}
+		if d.MAC == phone.MAC && (d.Ports == nil || len(d.Ports) != 0) {
+			t.Fatalf("phone ports must be checked-and-empty, got %v", d.Ports)
+		}
+	}
+
+	// retention: a scan far in the future drops the old scans and their events
+	scan(3000+40*86400, router2, phone2)
+	ev, _ = n.events(id, 100)
+	if len(ev) != 0 {
+		t.Fatalf("old events must be gone, got %d", len(ev))
+	}
+	if err := n.setLabel("device", store.HashID("dev", id, phone.MAC), "Test phone"); err != nil {
+		t.Fatal(err)
+	}
+}

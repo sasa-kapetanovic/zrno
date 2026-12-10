@@ -11,6 +11,10 @@ Group=pocketops
 SupplementaryGroups=systemd-journal video
 EnvironmentFile=/etc/pocketops/dashboard.env
 ExecStart=/usr/local/bin/pocketops-dashboard
+# zrno database: /var/lib/zrno/zrno.db (created and owned by the service user;
+# the only writable place under ProtectSystem=strict)
+StateDirectory=zrno
+StateDirectoryMode=0750
 Restart=always
 RestartSec=5
 

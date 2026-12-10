@@ -260,7 +260,7 @@ document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b
 // Each enabled module gets a nav button and an empty <section>; its tab.js
 // fills the section and calls zrno.tab(id, { load, onPrivacy }).
 window.zrno = {
-  esc, ip, mac, getJSON,
+  esc, ip, mac, getJSON, ssid,
   isPrivate: () => privacy,
   tab(id, { load, onPrivacy } = {}) {
     if (load) {

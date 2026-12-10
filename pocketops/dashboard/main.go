@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"pocketops/dashboard/store"
 )
 
 //go:embed web
@@ -29,6 +31,7 @@ func main() {
 	addr := flag.String("addr", envOr("POCKETOPS_ADDR", ":8080"), "listen address")
 	iface := flag.String("iface", envOr("POCKETOPS_IFACE", "wlan0"), "Wi-Fi interface")
 	noAuth := flag.Bool("no-auth", false, "disable login (local testing only)")
+	dbPath := flag.String("db", envOr("POCKETOPS_DB", "/var/lib/zrno/zrno.db"), "zrno database (SQLite file)")
 	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules to enable: "all", "none" or a list like "net"`)
 	flag.Parse()
 
@@ -63,7 +66,14 @@ func main() {
 		}
 		writeJSON(w, map[string]any{"units": logUnits(), "lines": lines})
 	})
-	modules := mountModules(mux, *iface, *mods)
+	db, err := store.OpenSQLite(*dbPath)
+	if err != nil {
+		log.Printf("database %s: %v (modules that need it stay off)", *dbPath, err)
+		db = nil
+	} else {
+		log.Printf("database %s (box %s)", *dbPath, db.BoxID)
+	}
+	modules := mountModules(mux, *iface, db, *mods)
 	mux.HandleFunc("GET /api/modules", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, modules)
 	})

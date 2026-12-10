@@ -2,7 +2,6 @@
 #net-scan { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 #net-scan:disabled { opacity: .6; cursor: progress; }
 .net-chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
-.net-status { align-self: center; font-family: var(--mono); }
 .net-bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 8px; visibility: hidden; }
 .net-bar.on { visibility: visible; }
 .net-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
@@ -37,3 +36,15 @@ tr.net-off td { opacity: .55; }
   #net-table td.hide-sm { display: none; }
   #net-table td:first-child { grid-column: 1 / -1; }
 }
+
+/* networks, labels, changes */
+#net-net { max-width: 100%; min-width: 0; flex: 1 1 180px; }
+.net-status { margin: -2px 0 8px; font-family: var(--mono); }
+.net-tag.new { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
+.net-edit {
+  background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; opacity: .6;
+}
+.net-edit:hover { color: var(--accent); opacity: 1; }
+#net-events td { padding: 6px 8px; }
+#net-events td:first-child { white-space: nowrap; width: 1%; }
+#net-events td:nth-child(2) { white-space: nowrap; width: 1%; }
