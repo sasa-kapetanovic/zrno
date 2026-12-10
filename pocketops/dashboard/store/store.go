@@ -63,6 +63,17 @@ func OpenSQLite(path string) (*DB, error) {
 	return db, nil
 }
 
+// Open wraps a database the caller already opened with its own driver
+// (PostgreSQL via pgx on a central server, or in tests). The box binary
+// only links SQLite; the PostgreSQL driver is imported where it is used.
+func Open(s *sql.DB, dialect Dialect) (*DB, error) {
+	db := &DB{sql: s, Dialect: dialect}
+	if err := db.init(); err != nil {
+		return nil, err
+	}
+	return db, nil
+}
+
 func (d *DB) Close() error { return d.sql.Close() }
 
 func (d *DB) init() error {

@@ -2,18 +2,15 @@ package pocketnet
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"pocketops/dashboard/store"
+	"pocketops/dashboard/store/storetest"
 )
 
-func TestSaveScanEvents(t *testing.T) {
-	db, err := store.OpenSQLite(filepath.Join(t.TempDir(), "z.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+func TestSaveScanEvents(t *testing.T) { storetest.Each(t, testSaveScanEvents) }
+
+func testSaveScanEvents(t *testing.T, db *store.DB) {
 	if err := db.Migrate("pocketnet", migrations); err != nil {
 		t.Fatal(err)
 	}

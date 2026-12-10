@@ -113,6 +113,12 @@ report to), so the SQL stays portable:
 - upserts via `INSERT … ON CONFLICT … DO UPDATE`; no JSON/date SQL functions
 - only the migrations are per dialect
 
+This is tested, not just intended: `make test-pg` starts a throwaway
+PostgreSQL 17 in Docker (localhost only, removed afterwards) and runs the
+storage tests — core plus PocketNet's scan history — on both SQLite and
+PostgreSQL. Tests use `store/storetest`, so the PostgreSQL driver is only
+linked into tests, never into the box binary.
+
 A network is recognised by its **router's MAC + subnet** (on its own access
 point the Pi itself is the router), so the same Wi-Fi name in two places is two
 networks. Scans and events older than `POCKETNET_KEEP_DAYS` (default 30) are
