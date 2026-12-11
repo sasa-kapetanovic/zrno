@@ -28,7 +28,7 @@ func TestToolValidate(t *testing.T) {
 		{Tool: "ping", Target: "-oProxyCommand=x"},
 		{Tool: "ping", Target: ""},
 		{Tool: "dns", Target: "example.com", Type: "AXFR"},
-		{Tool: "dns", Target: "example.com", Server: "dns.example"},
+		{Tool: "dns", Target: "example.com", Server: "1.1.1.1:53"},
 		{Tool: "rm", Target: "x"},
 	}
 	for _, r := range bad {
@@ -36,9 +36,12 @@ func TestToolValidate(t *testing.T) {
 			t.Errorf("%+v must be rejected", r)
 		}
 	}
-	r := toolReq{Tool: "ping", Target: " 10.0.0.1 ", Count: 500}
-	if err := r.validate(); err != nil || r.Count != 20 || r.Target != "10.0.0.1" {
+	r := toolReq{Tool: "ping", Target: " 10.0.0.1 ", Count: 500, Server: "left over"}
+	if err := r.validate(); err != nil || r.Count != 20 || r.Target != "10.0.0.1" || r.Server != "" {
 		t.Fatalf("%+v %v", r, err)
+	}
+	if d := (toolReq{Tool: "dns", Target: "example.com", Server: " dns.google "}); d.validate() != nil || d.Server != "dns.google" {
+		t.Fatalf("DNS server by name: %+v", d)
 	}
 	if _, err := normalizeURL("ftp://x"); err == nil {
 		t.Fatal("only http(s)")

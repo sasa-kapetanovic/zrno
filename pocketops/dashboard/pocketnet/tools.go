@@ -84,8 +84,12 @@ func (r *toolReq) validate() error {
 	if _, ok := dnsTypes[r.Type]; !ok && r.Type != "ALL" {
 		return errors.New("unknown DNS record type")
 	}
-	if r.Server = strings.TrimSpace(r.Server); r.Server != "" && net.ParseIP(r.Server) == nil {
-		return errors.New("DNS server must be an IP address")
+	r.Server = strings.TrimSpace(r.Server)
+	if r.Tool != "dns" {
+		r.Server = "" // the box is hidden for other tools: ignore whatever is left in it
+	}
+	if r.Server != "" && net.ParseIP(r.Server) == nil && !hostRe.MatchString(r.Server) {
+		return errors.New("DNS server must be an IP address or a host name, e.g. 1.1.1.1 or dns.google")
 	}
 	return nil
 }
@@ -462,11 +466,19 @@ func (t *tools) dns(ctx context.Context, target, typ, server string) error {
 	r := net.DefaultResolver
 	label := strings.Join(systemNameservers(), ", ") + " (system)"
 	if server != "" {
+		label = server
+		if net.ParseIP(server) == nil { // a name: find its address with the Pi's own resolver first
+			addrs, err := net.DefaultResolver.LookupHost(ctx, server)
+			if err != nil || len(addrs) == 0 {
+				return fmt.Errorf("DNS server %s: name not found", server)
+			}
+			server = addrs[0]
+			label += " (" + server + ")"
+		}
 		var d net.Dialer
 		r = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return d.DialContext(ctx, network, net.JoinHostPort(server, "53"))
 		}}
-		label = server
 	}
 	t.update(func(j *ToolJob) { j.DNS = &DNSResult{Server: label, Answers: []DNSAnswer{}} })
 

@@ -7,7 +7,7 @@
   const TOOLS = {
     ping: { name: "Ping", hint: "host or IP", note: "Echo requests, one per second. TTL of the answer hints at the system: ~64 Linux / Mac / phones, ~128 Windows, ~255 network gear." },
     trace: { name: "Traceroute", hint: "host or IP", note: "Every router on the way to the target, 3 probes per hop. * = that router doesn't answer (common, not an error)." },
-    dns: { name: "DNS", hint: "name, or IP for reverse lookup", note: "Asks the Pi's resolver, or any DNS server you give (e.g. 1.1.1.1), to compare answers and speed." },
+    dns: { name: "DNS", hint: "name, or IP for reverse lookup", note: "Asks the Pi's resolver, or any DNS server you give (e.g. 1.1.1.1 or dns.google), to compare answers and speed." },
     http: { name: "HTTP", hint: "URL or host (https:// by default)", note: "One GET from the Pi: redirects, status, timing per phase and the TLS certificate. On a Pi Zero the TLS step includes ~0.4 s of the Pi's own CPU: compare sites with each other, not with a laptop." },
   };
   let el, tool = "ping", job = null, timer = null;
@@ -26,7 +26,7 @@
           <select id="tl-count" title="how many pings"><option>5</option><option>10</option><option>20</option></select>
           <select id="tl-type" title="record type">${["ALL", "A", "AAAA", "CNAME", "MX", "NS", "TXT"].map((x) =>
             `<option>${x}</option>`).join("")}</select>
-          <input id="tl-server" placeholder="DNS server (system)" spellcheck="false" maxlength="45">
+          <input id="tl-server" placeholder="DNS server (empty = system)" title="IP or name, e.g. 1.1.1.1 or dns.google" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="253">
           <button type="submit" id="tl-run">Run</button>
           <button type="button" id="tl-stop" hidden>Stop</button>
         </form>
@@ -61,7 +61,7 @@
   async function run() {
     const target = $("#tl-target").value.trim();
     if (!target) { $("#tl-target").focus(); return; }
-    const body = { tool, target, count: +$("#tl-count").value, type: $("#tl-type").value, server: $("#tl-server").value.trim() };
+    const body = { tool, target, count: +$("#tl-count").value, type: $("#tl-type").value, server: tool === "dns" ? $("#tl-server").value.trim() : "" };
     const r = await fetch("api/net/tool", { method: "POST", headers: XH, body: JSON.stringify(body) });
     if (!r.ok) { $("#tl-status").innerHTML = `<span class="warn-text">${esc((await r.text()).trim())}</span>`; return; }
     job = await r.json();
