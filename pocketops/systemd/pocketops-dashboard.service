@@ -1,5 +1,5 @@
 [Unit]
-Description=PocketOps dashboard (read-only web UI)
+Description=zrno dashboard (web UI)
 After=network.target NetworkManager.service
 Wants=NetworkManager.service
 
@@ -11,14 +11,14 @@ Group=pocketops
 SupplementaryGroups=systemd-journal video
 EnvironmentFile=/etc/pocketops/dashboard.env
 ExecStart=/usr/local/bin/pocketops-dashboard
-# zrno database: /var/lib/zrno/zrno.db (created and owned by the service user;
-# the only writable place under ProtectSystem=strict)
+# zrno data: /var/lib/zrno (zrno.db, PocketDrop files in drop/), created and
+# owned by the service user: the only writable place under ProtectSystem=strict
 StateDirectory=zrno
 StateDirectoryMode=0750
 Restart=always
 RestartSec=5
 
-# hardening: read-only app, no privileges
+# hardening: writes only to its StateDirectory, no privileges
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

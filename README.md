@@ -26,6 +26,13 @@ Its second module is **PocketNet**:
   and HTTP check (redirects, timing per phase, TLS certificate), run from the
   Pi. Tap a device's IP to ping it.
 
+Its third module is **PocketDrop**:
+
+- 📤 **Files between phone and laptop** — pick files on the phone, download
+  them on the laptop (or the other way round), over the Pi's Wi-Fi. Works on
+  the Pi's own access point with no internet at all.
+- 📝 **Text and links** — paste on one device, open on the other.
+
 > Infrastructure budget: 0 €. Cloud dependency: none.
 > High availability: as long as the power bank lasts. 😄
 
@@ -116,6 +123,30 @@ error queue (`IP_RECVERR`) with the router's address. No raw sockets, no setuid
 `ping`. (Many desktops keep ping sockets off, so those tests skip there; they
 run in Docker and on the Pi.)
 
+## PocketDrop
+
+Files live in one folder on the Pi, `/var/lib/zrno/drop` (next to the
+database, the only place the service may write). The folder is the truth:
+no database, nothing expires, you delete files yourself.
+
+- **Limits** — at most `POCKETDROP_QUOTA_MB` (default 5120) in the folder, and
+  the SD card always keeps `POCKETDROP_RESERVE_MB` (default 1024) free. Both go
+  in `/etc/pocketops/dashboard.env`. A file that doesn't fit is refused before
+  a byte is sent.
+- **Uploads stream to disk** under a hidden temp name and appear only when
+  complete; a broken upload leaves nothing behind. Same name twice becomes
+  `name (2).ext`, never an overwrite.
+- **Memory** — the service is capped at 48 MB, and the kernel counts cached
+  file pages against that cap. Transfers flush and drop the cache as they go
+  (`sync_file_range` + `fadvise`), so a 200 MB file peaks at ~13 MB instead
+  of filling the cap. Speed on the Pi Zero W: ~4 MB/s each way.
+- **Safety** — downloads are always attachments with a sandbox CSP, so an
+  uploaded HTML file can never run inside the dashboard. Only JPEG/PNG/GIF/WebP
+  show inline (thumbnails). Text is shown as text, never as HTML.
+
+Every request that changes something — in any module — must come from the
+dashboard page itself (`X-Zrno` header, not cross-site); the core enforces it.
+
 ## Storage
 
 One SQLite database for the whole box, `/var/lib/zrno/zrno.db` (systemd
@@ -156,10 +187,11 @@ privacy mode) and one tab per module. Everything else is a module:
 |-------|-----------|--------------|
 | `ops` | PocketOps | Overview (live CPU, memory, temperature, traffic), Network, Services, Logs |
 | `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP) |
+| `drop` | PocketDrop | Files and text between phone and laptop, through the Pi |
 
 Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
 (in `/etc/pocketops/dashboard.env`) or `-modules`: `all` (default), `none`,
-or a list like `ops,net`. A module that is off costs nothing: no routes, no
+or a list like `ops,drop`. A module that is off costs nothing: no routes, no
 background work, no tables. Each one implements a small Go interface
 (`modules.go`: id, title, routes under `/api/<id>/`, embedded UI files served
 at `/m/<id>/`), and its `tab.js` fills its tab and registers with the core UI
@@ -178,7 +210,8 @@ pocketops/
 │   ├── box/                 the Pi itself: hostname, Wi-Fi state (D-Bus)
 │   ├── store/               storage core (SQLite now, PostgreSQL-ready)
 │   ├── ops/                 PocketOps module (metrics, network, services, logs)
-│   └── pocketnet/           PocketNet module (device scan, tools)
+│   ├── pocketnet/           PocketNet module (device scan, tools)
+│   └── drop/                PocketDrop module (file sharing)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic
 │   ├── install.sh           one-time setup on the Pi: AP profile, priorities, fallback service
@@ -272,7 +305,7 @@ zrno
 ├── core           # server, auth, UI shell, privacy  ✅ done
 ├── PocketOps      # system monitoring            ✅ done
 ├── PocketNet      # network scan + diagnostic tools  ✅ done
-├── PocketDrop     # local file sharing
+├── PocketDrop     # local file sharing             ✅ done
 ├── PocketDocs     # offline documentation
 ├── PocketRunner   # scheduled automation
 └── PocketSensors  # hardware monitoring
@@ -284,14 +317,15 @@ zrno
 4. [x] **PocketNet** — device scan of the Pi's own subnet (ports, banners,
        per-network history) + ping, traceroute, DNS lookup, HTTP check
        *(scans: only the network the Pi is on; tools: one target per run)*
-5. [ ] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
-       first module that writes, so it comes with proper login and actions
-       (add Wi-Fi networks, restart services), upload limits and its own folder
-6. [ ] **PocketSensors** — Bluetooth LE sensors first (built-in radio, no wiring),
+5. [x] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
+       upload limits, its own folder, writes guarded by the core
+6. [ ] **Login and actions** — proper login (sessions, log out) instead of one
+       browser password, then actions: add Wi-Fi networks, restart services
+7. [ ] **PocketSensors** — Bluetooth LE sensors first (built-in radio, no wiring),
        wired sensors later
-7. [ ] **PocketRunner** — UI over systemd timers: what ran, when, with what result
-8. [ ] **PocketDocs** — own notes/cheat sheets offline (big references → Kiwix)
-9. [ ] Remote access via Tailscale
+8. [ ] **PocketRunner** — UI over systemd timers: what ran, when, with what result
+9. [ ] **PocketDocs** — own notes/cheat sheets offline (big references → Kiwix)
+10. [ ] Remote access via Tailscale
 
 ## License
 

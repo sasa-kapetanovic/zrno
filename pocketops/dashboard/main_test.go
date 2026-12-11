@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pocketops/dashboard/store"
@@ -40,7 +41,7 @@ func TestCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := newHandler(config{iface: "lo", db: db, modules: "all", auth: true, user: "u", pass: "p"})
+	h := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: "all", auth: true, user: "u", pass: "p"})
 
 	if w := get(t, h, "/api/box", false); w.Code != 401 || w.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("no login: %d, headers %v", w.Code, w.Header())
@@ -50,12 +51,12 @@ func TestCore(t *testing.T) {
 			t.Errorf("%s: %d", p, w.Code)
 		}
 	}
-	if ids := moduleIDs(t, h); len(ids) != 2 || ids[0] != "ops" || ids[1] != "net" {
-		t.Fatalf("modules %v, want [ops net] in tab order", ids)
+	if ids := moduleIDs(t, h); len(ids) != 3 || ids[0] != "ops" || ids[1] != "net" || ids[2] != "drop" {
+		t.Fatalf("modules %v, want [ops net drop] in tab order", ids)
 	}
 	// each module brings its routes and its UI files
 	for _, p := range []string{"/api/ops/history", "/api/ops/system", "/m/ops/tab.js", "/m/ops/tab.css",
-		"/api/net/networks", "/m/net/tab.js"} {
+		"/api/net/networks", "/m/net/tab.js", "/api/drop/files", "/m/drop/tab.js"} {
 		if w := get(t, h, p, true); w.Code != 200 {
 			t.Errorf("%s: %d", p, w.Code)
 		}
@@ -63,6 +64,27 @@ func TestCore(t *testing.T) {
 	if w := get(t, h, "/api/ops/logs?prio=nope", true); w.Code != 400 {
 		t.Errorf("bad log priority: %d", w.Code)
 	}
+	// writes need the dashboard's own header, for every module
+	for _, c := range []struct {
+		hdr  map[string]string
+		want int
+	}{
+		{nil, 403},
+		{map[string]string{"X-Zrno": "1", "Sec-Fetch-Site": "cross-site"}, 403},
+		{map[string]string{"X-Zrno": "1", "Sec-Fetch-Site": "same-origin"}, 204},
+	} {
+		r := httptest.NewRequest("PUT", "/api/drop/files/a.txt", strings.NewReader("hi"))
+		r.SetBasicAuth("u", "p")
+		for k, v := range c.hdr {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if c.want == 403 && w.Code != 403 || c.want != 403 && w.Code != 201 {
+			t.Errorf("PUT with %v: %d", c.hdr, w.Code)
+		}
+	}
+
 	// the old PocketOps API is gone from the core
 	if w := get(t, h, "/api/system", true); w.Code != 404 {
 		t.Errorf("/api/system: %d, want 404", w.Code)
@@ -77,7 +99,7 @@ func TestModulesSwitch(t *testing.T) {
 	}{
 		{"none", true, 0},
 		{"ops", true, 1},
-		{"all", false, 1}, // no database: PocketNet stays off, PocketOps doesn't need it
+		{"all", false, 2}, // no database: PocketNet stays off; PocketOps and PocketDrop don't need it
 	} {
 		var db *store.DB
 		if c.db {
@@ -86,7 +108,7 @@ func TestModulesSwitch(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		h := newHandler(config{iface: "lo", db: db, modules: c.mods})
+		h := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: c.mods})
 		if ids := moduleIDs(t, h); len(ids) != c.want {
 			t.Errorf("modules=%s db=%v: %v", c.mods, c.db, ids)
 		}
