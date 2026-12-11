@@ -167,11 +167,11 @@ func (t *tools) run(ctx context.Context, req toolReq) {
 	case "http":
 		err = t.http(ctx, req.Target)
 	}
-	if errors.Is(err, context.Canceled) {
+	if errors.Is(ctx.Err(), context.Canceled) {
 		err = errors.New("stopped")
-	} else if errors.Is(err, context.DeadlineExceeded) {
+	} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = errors.New("took too long, stopped")
-	}
+	} // otherwise a step's own timeout, e.g. "i/o timeout": keep that error
 	t.update(func(j *ToolJob) {
 		j.Running, j.Finished = false, time.Now().Unix()
 		if err != nil {
@@ -588,6 +588,7 @@ type TLSInfo struct {
 	DaysLeft    int      `json:"daysLeft"`
 	Verified    bool     `json:"verified"`
 	VerifyError string   `json:"verifyError,omitempty"`
+	Old         bool     `json:"old,omitempty"` // answered only with old TLS versions or ciphers
 }
 
 type HTTPResult struct {
@@ -601,6 +602,7 @@ type HTTPResult struct {
 	Remote      string     `json:"remote"`
 	Timing      HTTPTiming `json:"timing"` // of the final request
 	TLS         *TLSInfo   `json:"tls,omitempty"`
+	Note        string     `json:"note,omitempty"` // e.g. https failed, fell back to http
 }
 
 const (
@@ -608,6 +610,8 @@ const (
 	maxBody      = 1 << 20 // read (and count) at most 1 MiB of the page
 )
 
+// normalizeURL makes an http(s) URL; a target without a scheme gets
+// https, and http is tried when that fails (see http).
 func normalizeURL(s string) (*url.URL, error) {
 	if !strings.Contains(s, "://") {
 		s = "https://" + s
@@ -624,14 +628,25 @@ func (t *tools) http(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
+	guessed := !strings.Contains(target, "://")
 	t.update(func(j *ToolJob) { j.HTTP = &HTTPResult{URL: u.String(), Hops: []HTTPHop{}} })
-	for range maxRedirects + 1 {
-		resp, tm, remote, verr, err := fetch(ctx, u)
-		if ue := (*url.Error)(nil); errors.As(err, &ue) {
-			err = ue.Err // drop the `Get "https://…":` prefix, the URL is shown anyway
+	for i := range maxRedirects + 1 {
+		resp, tm, remote, ti, err := fetch(ctx, u)
+		if err != nil && i == 0 && guessed && ctx.Err() == nil {
+			// no scheme was typed and https didn't work: many devices only speak http
+			herr := shortErr(err)
+			hu := *u
+			hu.Scheme = "http"
+			if resp, tm, remote, ti, err = fetch(ctx, &hu); err == nil {
+				u = &hu
+				t.update(func(j *ToolJob) {
+					j.HTTP.URL = u.String()
+					j.HTTP.Note = "https failed (" + herr.Error() + "), used http"
+				})
+			}
 		}
 		if err != nil {
-			return err
+			return shortErr(err)
 		}
 		hop := HTTPHop{URL: u.String(), Status: resp.StatusCode, MS: tm.Total}
 		loc, _ := resp.Location()
@@ -650,27 +665,68 @@ func (t *tools) http(ctx context.Context, target string) error {
 			h.Hops = append(h.Hops, hop)
 			h.Status, h.Proto, h.Remote, h.Timing, h.Bytes = resp.StatusCode, resp.Proto, remote, tm, n
 			h.Server, h.ContentType = resp.Header.Get("Server"), resp.Header.Get("Content-Type")
-			if resp.TLS != nil {
-				h.TLS = tlsInfo(resp.TLS, verr)
-			}
+			h.TLS = ti
 		})
 		return nil
 	}
 	return fmt.Errorf("more than %d redirects", maxRedirects)
 }
 
+// shortErr drops the `Get "https://…":` prefix; the URL is shown anyway.
+func shortErr(err error) error {
+	if ue := (*url.Error)(nil); errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
 // fetch does one GET without following redirects and times its phases.
 // A certificate that doesn't verify is reported, not fatal: the request is
 // repeated without verification so the page and the certificate can
-// still be shown.
-func fetch(ctx context.Context, u *url.URL) (*http.Response, HTTPTiming, string, error, error) {
-	resp, tm, remote, err := fetchOnce(ctx, u, false)
+// still be shown. A device that refuses the handshake gets one more try
+// with old TLS versions and ciphers (old routers, printers, cameras).
+func fetch(ctx context.Context, u *url.URL) (*http.Response, HTTPTiming, string, *TLSInfo, error) {
+	resp, tm, remote, err := fetchOnce(ctx, u, &tls.Config{})
 	var verr error
-	if isCertErr(err) {
+	old := false
+	switch {
+	case isCertErr(err):
 		verr = err
-		resp, tm, remote, err = fetchOnce(ctx, u, true)
+		resp, tm, remote, err = fetchOnce(ctx, u, &tls.Config{InsecureSkipVerify: true})
+	case isHandshakeRefused(err):
+		old = true
+		resp, tm, remote, err = fetchOnce(ctx, u, tlsProbe)
+		if err == nil && resp.TLS != nil {
+			verr = verifyPeer(resp.TLS, u.Hostname())
+		}
 	}
-	return resp, tm, remote, verr, err
+	if err != nil || resp.TLS == nil {
+		return resp, tm, remote, nil, err
+	}
+	ti := tlsInfo(resp.TLS, verr)
+	ti.Old = old
+	return resp, tm, remote, ti, nil
+}
+
+// isHandshakeRefused: the server sent a TLS alert (handshake_failure,
+// protocol_version, …), usually because it only knows old TLS.
+func isHandshakeRefused(err error) bool {
+	var oe *net.OpError // crypto/tls wraps alerts from the peer like this
+	return errors.As(err, &oe) && oe.Op == "remote error"
+}
+
+// verifyPeer checks the certificate the way a normal client would, for
+// connections that had to skip verification to get through.
+func verifyPeer(cs *tls.ConnectionState, host string) error {
+	if len(cs.PeerCertificates) == 0 {
+		return errors.New("no certificate")
+	}
+	inter := x509.NewCertPool()
+	for _, c := range cs.PeerCertificates[1:] {
+		inter.AddCert(c)
+	}
+	_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter})
+	return err
 }
 
 func isCertErr(err error) bool {
@@ -681,7 +737,7 @@ func isCertErr(err error) bool {
 	return errors.As(err, &ve) || errors.As(err, &ue) || errors.As(err, &he) || errors.As(err, &ie)
 }
 
-func fetchOnce(ctx context.Context, u *url.URL, insecure bool) (*http.Response, HTTPTiming, string, error) {
+func fetchOnce(ctx context.Context, u *url.URL, tc *tls.Config) (*http.Response, HTTPTiming, string, error) {
 	var tm HTTPTiming
 	var remote string
 	var dnsStart, connStart, tlsStart, wrote time.Time
@@ -704,7 +760,7 @@ func fetchOnce(ctx context.Context, u *url.URL, insecure bool) (*http.Response, 
 		Proxy:               nil,
 		DisableKeepAlives:   true,
 		TLSHandshakeTimeout: 10 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: insecure},
+		TLSClientConfig:     tc,
 	}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{

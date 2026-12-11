@@ -161,14 +161,14 @@
       const days = c.daysLeft < 0 ? `<span class="bad-text">expired ${-c.daysLeft} days ago</span>`
         : `<span class="${c.daysLeft < 14 ? "warn-text" : ""}">${c.daysLeft} days left</span>`;
       kv.push(
-        ["tls", `${esc(c.version)} <span class="desc">${esc(c.cipher)}</span>`],
+        ["tls", `${esc(c.version)} <span class="desc">${esc(c.cipher)}</span>${c.old ? ' <span class="warn-text">old TLS only</span>' : ""}`],
         ["certificate", `${c.verified ? '<span class="ok-text">valid</span>' : `<span class="bad-text">not trusted</span> <span class="desc">${esc(c.verifyError)}</span>`}
           · ${esc(c.subject || "—")} <span class="desc">by ${esc(c.issuer || "?")}</span>`],
         ["expires", `${new Date(c.notAfter * 1000).toLocaleDateString()} · ${days}`],
       );
       if (c.names.length) kv.push(["names", `<span class="tl-recs">${c.names.map(esc).join(", ")}</span>`]);
     }
-    return `<table class="tl-table">${hops}</table>
+    return `${h.note ? `<p class="desc tl-sum">${show(h.note)}</p>` : ""}<table class="tl-table">${hops}</table>
       <dl class="tl-kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd class="mono">${v}</dd>`).join("")}</dl>`;
   }
 

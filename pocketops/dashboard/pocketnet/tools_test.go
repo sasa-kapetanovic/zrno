@@ -2,6 +2,7 @@ package pocketnet
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,6 +88,25 @@ func TestToolHTTP(t *testing.T) {
 	j = runTool(t, toolReq{Tool: "http", Target: self.URL})
 	if j.Error != "" || j.HTTP.Status != 200 || j.HTTP.TLS == nil || j.HTTP.TLS.Verified || j.HTTP.TLS.VerifyError == "" {
 		t.Fatalf("self-signed must load but show as not verified: err=%q %+v", j.Error, j.HTTP.TLS)
+	}
+
+	// an old device: TLS 1.0 only, refuses Go's default handshake
+	old := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	old.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS10,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA}}
+	old.StartTLS()
+	defer old.Close()
+	j = runTool(t, toolReq{Tool: "http", Target: old.URL})
+	if j.Error != "" || j.HTTP.Status != 200 || j.HTTP.TLS == nil || !j.HTTP.TLS.Old || j.HTTP.TLS.Verified {
+		t.Fatalf("old TLS must load and be marked: err=%q %+v", j.Error, j.HTTP.TLS)
+	}
+
+	// no scheme typed, device only speaks http
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer plain.Close()
+	j = runTool(t, toolReq{Tool: "http", Target: strings.TrimPrefix(plain.URL, "http://")})
+	if j.Error != "" || j.HTTP.Status != 200 || !strings.HasPrefix(j.HTTP.URL, "http://") || j.HTTP.Note == "" {
+		t.Fatalf("bare host must fall back to http: err=%q %+v", j.Error, j.HTTP)
 	}
 }
 
