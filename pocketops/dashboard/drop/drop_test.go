@@ -75,7 +75,7 @@ func TestUploadListDownloadDelete(t *testing.T) {
 	w := do(h, "PUT", "notes.txt", "second")
 	var f File
 	json.Unmarshal(w.Body.Bytes(), &f)
-	if w.Code != 201 || f.Name != "notes (2).txt" {
+	if w.Code != 201 || f.Name != "notes (2).txt" || f.MTime == 0 {
 		t.Fatalf("second put: %d %+v", w.Code, f)
 	}
 	l := list(t, h)

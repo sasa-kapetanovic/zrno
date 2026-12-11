@@ -307,7 +307,11 @@ func (m *Module) handlePut(w http.ResponseWriter, r *http.Request) {
 	log.Printf("drop: stored %q (%s)", final, human(size))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(File{Name: final, Size: size, Image: isImage(final)})
+	f := File{Name: final, Size: size, Image: isImage(final)}
+	if info, err := os.Stat(filepath.Join(m.dir, final)); err == nil {
+		f.MTime = info.ModTime().Unix()
+	}
+	_ = json.NewEncoder(w).Encode(f)
 }
 
 func (m *Module) tempFile() (*os.File, error) {
