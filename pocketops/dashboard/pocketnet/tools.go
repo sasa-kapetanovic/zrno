@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -576,6 +577,8 @@ type HTTPTiming struct {
 	TLS     float64 `json:"tls"`
 	Wait    float64 `json:"wait"` // request sent → first byte
 	Total   float64 `json:"total"`
+
+	connected, secured, sent bool // how far a failed request got
 }
 
 type TLSInfo struct {
@@ -604,6 +607,9 @@ type HTTPResult struct {
 	TLS         *TLSInfo   `json:"tls,omitempty"`
 	Note        string     `json:"note,omitempty"` // e.g. https failed, fell back to http
 }
+
+// httpWait limits one request, connect to last header (a var for tests).
+var httpWait = 20 * time.Second
 
 const (
 	maxRedirects = 5
@@ -646,7 +652,8 @@ func (t *tools) http(ctx context.Context, target string) error {
 			}
 		}
 		if err != nil {
-			return shortErr(err)
+			t.update(func(j *ToolJob) { j.HTTP.Timing, j.HTTP.Remote = tm, remote })
+			return failure(err, tm, u)
 		}
 		hop := HTTPHop{URL: u.String(), Status: resp.StatusCode, MS: tm.Total}
 		loc, _ := resp.Location()
@@ -737,23 +744,70 @@ func isCertErr(err error) bool {
 	return errors.As(err, &ve) || errors.As(err, &ue) || errors.As(err, &he) || errors.As(err, &ie)
 }
 
+// failure says how far a failed request got, in place of Go's raw
+// "context deadline exceeded (Client.Timeout exceeded while awaiting headers)".
+func failure(err error, tm HTTPTiming, u *url.URL) error {
+	err = shortErr(err)
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return fmt.Errorf("connection refused: nothing listening on port %s", portOf(u))
+		}
+		return err
+	}
+	switch {
+	case !tm.connected:
+		return errors.New("no connection: nothing answered")
+	case u.Scheme == "https" && !tm.secured:
+		return errors.New("connected, but the TLS handshake never finished (maybe not TLS on this port)")
+	case tm.sent:
+		return fmt.Errorf("connected, request sent, but no answer within %v", httpWait)
+	}
+	return err
+}
+
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
+
 func fetchOnce(ctx context.Context, u *url.URL, tc *tls.Config) (*http.Response, HTTPTiming, string, error) {
+	// the trace hooks run on the transport's goroutines, which can still be
+	// busy when Do gives up: guard what they write
+	var mu sync.Mutex
 	var tm HTTPTiming
 	var remote string
 	var dnsStart, connStart, tlsStart, wrote time.Time
 	start := time.Now()
+	set := func(f func()) { mu.Lock(); f(); mu.Unlock() }
 	trace := &httptrace.ClientTrace{
-		DNSStart:          func(httptrace.DNSStartInfo) { dnsStart = time.Now() },
-		DNSDone:           func(httptrace.DNSDoneInfo) { tm.DNS = ms(time.Since(dnsStart)) },
-		ConnectStart:      func(_, _ string) { connStart = time.Now() },
-		ConnectDone:       func(_, addr string, _ error) { tm.Connect, remote = ms(time.Since(connStart)), addr },
-		TLSHandshakeStart: func() { tlsStart = time.Now() },
-		TLSHandshakeDone:  func(tls.ConnectionState, error) { tm.TLS = ms(time.Since(tlsStart)) },
-		WroteRequest:      func(httptrace.WroteRequestInfo) { wrote = time.Now() },
+		DNSStart:     func(httptrace.DNSStartInfo) { set(func() { dnsStart = time.Now() }) },
+		DNSDone:      func(httptrace.DNSDoneInfo) { set(func() { tm.DNS = ms(time.Since(dnsStart)) }) },
+		ConnectStart: func(_, _ string) { set(func() { connStart = time.Now() }) },
+		ConnectDone: func(_, addr string, err error) {
+			set(func() {
+				tm.Connect = ms(time.Since(connStart))
+				if err == nil {
+					tm.connected, remote = true, addr
+				}
+			})
+		},
+		TLSHandshakeStart: func() { set(func() { tlsStart = time.Now() }) },
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			set(func() { tm.TLS, tm.secured = ms(time.Since(tlsStart)), err == nil })
+		},
+		WroteRequest: func(httptrace.WroteRequestInfo) { set(func() { wrote, tm.sent = time.Now(), true }) },
 		GotFirstResponseByte: func() {
-			if !wrote.IsZero() {
-				tm.Wait = ms(time.Since(wrote))
-			}
+			set(func() {
+				if !wrote.IsZero() {
+					tm.Wait = ms(time.Since(wrote))
+				}
+			})
 		},
 	}
 	tr := &http.Transport{
@@ -765,7 +819,7 @@ func fetchOnce(ctx context.Context, u *url.URL, tc *tls.Config) (*http.Response,
 	defer tr.CloseIdleConnections()
 	client := &http.Client{
 		Transport:     tr,
-		Timeout:       20 * time.Second,
+		Timeout:       httpWait,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(ctx, trace), http.MethodGet, u.String(), nil)
@@ -774,6 +828,8 @@ func fetchOnce(ctx context.Context, u *url.URL, tc *tls.Config) (*http.Response,
 	}
 	req.Header.Set("User-Agent", "zrno-pocketnet")
 	resp, err := client.Do(req)
+	mu.Lock()
+	defer mu.Unlock()
 	tm.Total = ms(time.Since(start))
 	return resp, tm, remote, err
 }

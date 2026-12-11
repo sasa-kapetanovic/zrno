@@ -143,10 +143,13 @@
     const cls = (s) => (s >= 500 ? "bad-text" : s >= 400 ? "warn-text" : s >= 300 ? "" : "ok-text");
     const hops = h.hops.map((x) => `<tr><td class="mono"><b class="${cls(x.status)}">${x.status}</b></td>
       <td class="mono tl-recs">${show(x.url)}</td><td class="mono desc">${t(x.ms)}</td></tr>`).join("");
-    if (!h.status) return `<table class="tl-table">${hops}</table>`;
-    const tm = h.timing;
+    const tm = h.timing || {};
     const phases = [["dns", tm.dns], ["connect", tm.connect], ["tls", tm.tls], ["wait", tm.wait]]
       .filter(([, v]) => v > 0).map(([k, v]) => `${k} ${t(v)}`).join(" · ");
+    if (!h.status) { // failed or still running: show how far it got
+      const got = j.running || !phases ? "" : `<p class="desc tl-sum">${h.remote ? `${show(h.remote)} · ` : ""}${phases}</p>`;
+      return `<table class="tl-table">${hops}</table>${got}`;
+    }
     const size = h.bytes >= 1048576 ? "≥ 1 MiB" : h.bytes >= 1024 ? `${(h.bytes / 1024).toFixed(1)} KiB` : `${h.bytes} B`;
     const kv = [
       ["status", `<b class="${cls(h.status)}">${h.status}</b> ${esc(h.proto)}`],

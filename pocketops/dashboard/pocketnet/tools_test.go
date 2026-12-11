@@ -3,6 +3,7 @@ package pocketnet
 import (
 	"context"
 	"crypto/tls"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +136,30 @@ func TestToolTrace(t *testing.T) {
 	tr := j.Trace
 	if j.Error != "" || !tr.Reached || len(tr.Hops) != 1 || tr.Hops[0].Addr != "127.0.0.1" {
 		t.Fatalf("err=%q %+v", j.Error, tr)
+	}
+}
+
+// A port that accepts TLS but never answers the request (seen on a laptop)
+// must say how far it got, not Go's raw timeout text.
+func TestToolHTTPNoAnswer(t *testing.T) {
+	defer func(d time.Duration) { httpWait = d }(httpWait)
+	httpWait = 500 * time.Millisecond
+	mute := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	mute.StartTLS()
+	defer mute.Close()
+	j := runTool(t, toolReq{Tool: "http", Target: mute.URL})
+	h := j.HTTP
+	if !strings.HasPrefix(j.Error, "connected, request sent, but no answer") || h.Timing.Connect <= 0 || h.Timing.TLS <= 0 || h.Remote == "" {
+		t.Fatalf("err=%q %+v", j.Error, h)
+	}
+
+	ln, _ := net.Listen("tcp", "127.0.0.1:0") // closed again: nothing listens there
+	addr := ln.Addr().String()
+	ln.Close()
+	j = runTool(t, toolReq{Tool: "http", Target: "http://" + addr})
+	if !strings.HasPrefix(j.Error, "connection refused") {
+		t.Fatalf("err=%q", j.Error)
 	}
 }
