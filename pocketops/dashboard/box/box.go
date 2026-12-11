@@ -1,17 +1,20 @@
-package main
-
-// Talks to NetworkManager and systemd directly over the system D-Bus.
+// Package box knows about the Pi itself: its name and its Wi-Fi state,
+// read from NetworkManager directly over the system D-Bus. The zrno core
+// (header), PocketOps (Network view) and PocketNet (which network am I on)
+// all use it.
+//
 // Spawning nmcli/systemctl costs ~0.5 s CPU each on a Pi Zero; a D-Bus
 // property read costs a few milliseconds.
+package box
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -19,8 +22,6 @@ import (
 const (
 	nmDest     = "org.freedesktop.NetworkManager"
 	nmPath     = "/org/freedesktop/NetworkManager"
-	sdDest     = "org.freedesktop.systemd1"
-	sdPath     = "/org/freedesktop/systemd1"
 	propsIface = "org.freedesktop.DBus.Properties"
 )
 
@@ -29,8 +30,8 @@ var (
 	bus   *dbus.Conn
 )
 
-// systemBus returns a shared connection, reconnecting if it was closed.
-func systemBus() (*dbus.Conn, error) {
+// Bus returns a shared connection, reconnecting if it was closed.
+func Bus() (*dbus.Conn, error) {
 	busMu.Lock()
 	defer busMu.Unlock()
 	if bus != nil && bus.Connected() {
@@ -66,11 +67,6 @@ func vU32(m map[string]dbus.Variant, k string) uint32 {
 	return v
 }
 
-func vU64(m map[string]dbus.Variant, k string) uint64 {
-	v, _ := m[k].Value().(uint64)
-	return v
-}
-
 // --- network ------------------------------------------------------------------
 
 type nmSettings map[string]map[string]dbus.Variant
@@ -91,15 +87,16 @@ func (s nmSettings) ssid() string {
 	return string(b)
 }
 
-func networkInfo(iface string) NetInfo {
+// Network reads the Wi-Fi state of iface: mode, addresses, saved networks.
+func Network(iface string) NetInfo {
 	n := NetInfo{Iface: iface, Mode: "offline", Fallback: json.RawMessage("null")}
-	n.MAC = strings.ToUpper(readStr("/sys/class/net/" + iface + "/address"))
+	n.MAC = strings.ToUpper(readFile("/sys/class/net/" + iface + "/address"))
 	n.SignalDBm = wirelessLevel(iface)
 	if b, err := os.ReadFile("/run/pocketops/wifi.json"); err == nil && json.Valid(b) {
 		n.Fallback = b
 	}
 
-	c, err := systemBus()
+	c, err := Bus()
 	if err != nil {
 		n.State = "D-Bus error: " + err.Error()
 		return n
@@ -139,7 +136,7 @@ func networkInfo(iface string) NetInfo {
 	}
 
 	switch {
-	case n.Connection == apConnection:
+	case n.Connection == APConnection:
 		n.Mode = "ap"
 	case state == 100 && n.Connection != "":
 		n.Mode = "client"
@@ -184,49 +181,62 @@ func nmDeviceState(s uint32) string {
 	return fmt.Sprint(s)
 }
 
-// --- services -----------------------------------------------------------------
+// --- Wi-Fi state ------------------------------------------------------------------
 
-func services() []Service {
-	c, err := systemBus()
+type SavedNet struct {
+	Name        string `json:"name"`
+	Priority    int    `json:"priority"`
+	Autoconnect bool   `json:"autoconnect"`
+	Active      bool   `json:"active"`
+}
+
+type NetInfo struct {
+	Iface      string          `json:"iface"`
+	Mode       string          `json:"mode"` // client | ap | offline
+	Connection string          `json:"connection"`
+	SSID       string          `json:"ssid"`
+	State      string          `json:"state"`
+	IP         string          `json:"ip"`
+	Gateway    string          `json:"gateway"`
+	DNS        string          `json:"dns"`
+	MAC        string          `json:"mac"`
+	SignalDBm  *int            `json:"signalDbm"`
+	Fallback   json.RawMessage `json:"fallback"`
+	Saved      []SavedNet      `json:"saved"`
+}
+
+// APConnection is the NetworkManager profile of the Pi's own access point.
+const APConnection = "pocketops-ap"
+
+// wirelessLevel reads the signal level (dBm) from /proc/net/wireless.
+func wirelessLevel(iface string) *int {
+	f, err := os.Open("/proc/net/wireless")
 	if err != nil {
 		return nil
 	}
-	// One call for name/description/state of all units. (GetAll on a unit is
-	// expensive: ~200 properties, some computed on every read.)
-	var units []struct {
-		Name, Description, Load, Active, Sub, Following string
-		Path                                            dbus.ObjectPath
-		JobID                                           uint32
-		JobType                                         string
-		JobPath                                         dbus.ObjectPath
-	}
-	if err := c.Object(sdDest, sdPath).Call(sdDest+".Manager.ListUnitsByNames", 0, watchedUnits).Store(&units); err != nil {
-		return nil
-	}
-	var list []Service
-	for _, u := range units {
-		if u.Load == "not-found" {
-			continue
-		}
-		s := Service{Unit: u.Name, Description: u.Description, Active: u.Active, Sub: u.Sub}
-		obj := c.Object(sdDest, u.Path)
-		if s.Active == "active" {
-			if v, err := obj.GetProperty(sdDest + ".Unit.ActiveEnterTimestamp"); err == nil {
-				if ts, _ := v.Value().(uint64); ts > 0 {
-					s.Since = time.UnixMicro(int64(ts)).Format("Mon 2006-01-02 15:04:05 MST")
-				}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) >= 4 && fields[0] == iface+":" {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(fields[3], "."), 64)
+			if err != nil || v == 0 {
+				return nil
 			}
+			i := int(v)
+			return &i
 		}
-		if v, err := obj.GetProperty(sdDest + ".Service.MemoryCurrent"); err == nil {
-			if m, _ := v.Value().(uint64); m != math.MaxUint64 {
-				s.MemoryBytes = m
-			}
-		}
-		if v, err := obj.GetProperty(sdDest + ".Service.MainPID"); err == nil {
-			pid, _ := v.Value().(uint32)
-			s.PID = int(pid)
-		}
-		list = append(list, s)
 	}
-	return list
+	return nil
+}
+
+// Hostname is the Pi's name, "" if unknown.
+func Hostname() string {
+	h, _ := os.Hostname()
+	return h
+}
+
+func readFile(p string) string {
+	b, _ := os.ReadFile(p)
+	return strings.TrimSpace(string(b))
 }

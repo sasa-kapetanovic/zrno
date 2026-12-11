@@ -19,7 +19,7 @@
     el = root;
     el.innerHTML = `
       <article class="card">
-        <div class="net-seg" id="tl-tools">${Object.entries(TOOLS).map(([k, t]) =>
+        <div class="seg" id="tl-tools">${Object.entries(TOOLS).map(([k, t]) =>
           `<button type="button" data-tool="${k}">${t.name}</button>`).join("")}</div>
         <form class="toolbar" id="tl-form" autocomplete="off">
           <input id="tl-target" spellcheck="false" autocapitalize="off" maxlength="2048">

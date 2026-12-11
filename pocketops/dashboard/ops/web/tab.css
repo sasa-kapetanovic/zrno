@@ -1,0 +1,26 @@
+/* PocketOps tab */
+.metrics { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+
+/* metric cards */
+.label { color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+.value { margin: 2px 0 6px; display: flex; align-items: baseline; gap: 6px; }
+.num { font-family: var(--mono); font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.unit { color: var(--muted); font-size: 14px; }
+.metric canvas { width: 100%; height: 56px; display: block; }
+.sub { color: var(--muted); font-size: 12.5px; font-family: var(--mono); margin-top: 6px; min-height: 1.4em; }
+.legend { font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; }
+.legend i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; margin-left: 6px; }
+.legend i.rx { background: var(--accent); }
+.legend i.tx { background: var(--blue); }
+
+/* logs */
+pre#logout {
+  margin: 0; max-height: 65vh; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre;
+}
+#ops-updated { text-align: center; margin-top: 8px; }
+
+@media (max-width: 520px) {
+  .num { font-size: 26px; }
+  pre#logout { white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+}

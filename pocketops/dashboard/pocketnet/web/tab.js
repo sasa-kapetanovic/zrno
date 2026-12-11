@@ -5,7 +5,7 @@
   const { esc, ip, mac, getJSON, ssid, isPrivate } = window.zrno;
   const sec = document.getElementById("net");
   sec.innerHTML = `
-    <div class="net-seg net-views" id="net-views">
+    <div class="seg" id="net-views">
       <button type="button" data-view="devices">Devices</button><button type="button" data-view="tools">Tools</button>
     </div>
     <div id="net-v-devices">

@@ -1,8 +1,8 @@
 package main
 
 // zrno modules: each Pocket* module brings its own API routes and UI tab and
-// can be switched off with -modules / POCKETOPS_MODULES. This is the first
-// step towards the zrno core split (see README roadmap).
+// can be switched off with -modules / POCKETOPS_MODULES. The core only
+// mounts them; a module never depends on another one.
 
 import (
 	"io/fs"
@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 
+	"pocketops/dashboard/box"
+	"pocketops/dashboard/ops"
 	"pocketops/dashboard/pocketnet"
 	"pocketops/dashboard/store"
 )
@@ -32,13 +34,15 @@ type moduleInfo struct {
 // constructors so a disabled module costs nothing (no tables, no goroutines).
 func availableModules(iface string, db *store.DB) map[string]func() (module, error) {
 	return map[string]func() (module, error){
+		"ops": func() (module, error) { return ops.New(iface), nil },
 		"net": func() (module, error) {
-			return pocketnet.New(iface, db, func() string { return networkInfo(iface).SSID })
+			return pocketnet.New(iface, db, func() string { return box.Network(iface).SSID })
 		},
 	}
 }
 
-var moduleOrder = []string{"net"}
+// moduleOrder is the order of the tabs; the first one opens by default.
+var moduleOrder = []string{"ops", "net"}
 
 // mountModules registers the enabled modules ("net,foo", "all" or "none").
 // A module that fails to start is logged and skipped; the rest keep working.

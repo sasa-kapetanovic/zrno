@@ -1,4 +1,4 @@
-package main
+package ops
 
 import (
 	"encoding/json"
@@ -110,7 +110,7 @@ func (c *Collector) History() []Sample {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if !c.full {
-		return append([]Sample(nil), c.ring[:c.next]...)
+		return append([]Sample{}, c.ring[:c.next]...) // [] not null before the first sample
 	}
 	return append(append([]Sample(nil), c.ring[c.next:]...), c.ring[:c.next]...)
 }
