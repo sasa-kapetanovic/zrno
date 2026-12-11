@@ -1,0 +1,81 @@
+/* PocketNet "Devices" tab */
+#net-scan { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+#net-scan:disabled { opacity: .6; cursor: progress; }
+.net-chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.net-bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 8px; visibility: hidden; }
+.net-bar.on { visibility: visible; }
+.net-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+#net-table .badge { margin-right: 4px; vertical-align: middle; }
+.net-tag {
+  font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 99px;
+  border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}
+.net-tag.self { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.net-tag.gw { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, transparent); }
+.net-ports { display: flex; flex-wrap: wrap; gap: 4px; }
+.net-port {
+  font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--text); text-decoration: none; white-space: nowrap;
+}
+.net-port b { color: var(--amber); font-weight: 600; }
+.net-prod { color: var(--accent); }
+a.net-port:hover { border-color: var(--accent); }
+tr.net-off td { opacity: .55; }
+.net-note { margin: 10px 0 0; }
+#net-table td:first-child { overflow-wrap: anywhere; }
+
+/* phone: each device becomes a small stacked card instead of a wide row */
+@media (max-width: 520px) {
+  #net-table, #net-table tbody { display: block; }
+  #net-table tr:first-child { display: none; } /* header */
+  #net-table tr {
+    display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  #net-table tr:last-child { border-bottom: 0; }
+  #net-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  #net-table td.hide-sm { display: none; }
+  #net-table td:first-child { grid-column: 1 / -1; }
+}
+
+/* networks, labels, changes */
+#net-net { max-width: 100%; min-width: 0; flex: 1 1 180px; }
+.net-status { margin: -2px 0 8px; font-family: var(--mono); }
+.net-tag.new { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
+.net-edit {
+  background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; opacity: .6;
+}
+.net-edit:hover { color: var(--accent); opacity: 1; }
+#net-events td { padding: 6px 8px; }
+#net-events td:first-child { white-space: nowrap; width: 1%; }
+#net-events td:nth-child(2) { white-space: nowrap; width: 1%; }
+
+/* Devices | Tools switch and the tools' own segmented picker */
+.net-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.net-seg button {
+  background: none; border: 0; color: var(--muted); padding: 6px 14px; cursor: pointer; font: inherit; font-size: 14px;
+}
+.net-seg button + button { border-left: 1px solid var(--line); }
+.net-seg button.on { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.net-ip { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.net-ip:hover { color: var(--accent); text-decoration: underline; }
+
+/* tools */
+#tl-form input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 10px; font: inherit; font-family: var(--mono); font-size: 14px; min-width: 0;
+}
+#tl-target { flex: 1 1 220px; }
+#tl-server { flex: 0 1 170px; }
+#tl-form input:focus { outline: none; border-color: var(--accent); }
+#tl-run { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+#tl-run:disabled { opacity: .6; cursor: progress; }
+.tl-table td { padding: 5px 8px; vertical-align: top; }
+.tl-table td:first-child { width: 1%; white-space: nowrap; }
+.tl-rtt { white-space: nowrap; }
+.tl-recs { overflow-wrap: anywhere; }
+.tl-sum { margin: 8px 0 0; }
+.tl-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 12px 0 0; }
+.tl-kv dt { color: var(--muted); font-size: 13px; }
+.tl-kv dd { margin: 0; overflow-wrap: anywhere; }
+#net [hidden] { display: none !important; }
