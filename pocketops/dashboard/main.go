@@ -13,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"pocketops/dashboard/box"
@@ -51,7 +52,8 @@ func main() {
 		log.Printf("database %s (box %s)", *dbPath, db.BoxID)
 	}
 	auth := !*noAuth
-	h := newHandler(config{iface: *iface, db: db, modules: *mods, auth: auth, user: user, pass: pass})
+	h := newHandler(config{iface: *iface, db: db, dataDir: filepath.Dir(*dbPath), modules: *mods,
+		auth: auth, user: user, pass: pass})
 
 	srv := &http.Server{
 		Addr:              *addr,
@@ -66,6 +68,7 @@ func main() {
 type config struct {
 	iface      string
 	db         *store.DB // nil: modules that need it stay off
+	dataDir    string    // where modules keep files (next to the database)
 	modules    string    // "all", "none" or a list like "ops,net"
 	auth       bool
 	user, pass string
@@ -77,14 +80,14 @@ func newHandler(c config) http.Handler {
 	mux.HandleFunc("GET /api/box", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, boxInfo(c.iface))
 	})
-	modules := mountModules(mux, c.iface, c.db, c.modules)
+	modules := mountModules(mux, c)
 	mux.HandleFunc("GET /api/modules", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, modules)
 	})
 	web, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", noCache(http.FileServer(http.FS(web))))
 
-	var h http.Handler = mux
+	var h http.Handler = sameOrigin(mux)
 	if c.auth {
 		h = basicAuth(c.user, c.pass, h)
 	}
@@ -104,6 +107,21 @@ func noCache(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		h.ServeHTTP(w, r)
+	})
+}
+
+// sameOrigin guards every request that changes something, for all
+// modules: it must carry X-Zrno: 1 and not come from another site. HTML
+// forms can't set custom headers, and a cross-site fetch with one needs a
+// CORS preflight we never answer.
+func sameOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
+			(r.Header.Get("X-Zrno") != "1" || r.Header.Get("Sec-Fetch-Site") == "cross-site") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
