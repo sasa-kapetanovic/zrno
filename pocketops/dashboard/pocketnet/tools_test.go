@@ -86,7 +86,7 @@ func TestToolHTTP(t *testing.T) {
 	self := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer self.Close()
 	j = runTool(t, toolReq{Tool: "http", Target: self.URL})
-	if j.Error != "" || j.HTTP.Status != 200 || j.HTTP.TLS == nil || j.HTTP.TLS.Verified || j.HTTP.TLS.VerifyError == "" {
+	if j.Error != "" || j.HTTP.Status != 200 || j.HTTP.TLS == nil || j.HTTP.TLS.Verified || j.HTTP.TLS.VerifyError != "unknown issuer (self-signed?)" {
 		t.Fatalf("self-signed must load but show as not verified: err=%q %+v", j.Error, j.HTTP.TLS)
 	}
 

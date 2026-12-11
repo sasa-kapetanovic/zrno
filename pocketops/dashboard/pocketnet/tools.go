@@ -778,6 +778,26 @@ func fetchOnce(ctx context.Context, u *url.URL, tc *tls.Config) (*http.Response,
 	return resp, tm, remote, err
 }
 
+// certProblem says in a few words why a certificate isn't trusted.
+func certProblem(err error) string {
+	var ie x509.CertificateInvalidError
+	var ue x509.UnknownAuthorityError
+	var he x509.HostnameError
+	switch {
+	case errors.As(err, &ie) && ie.Reason == x509.Expired:
+		return "expired or not yet valid"
+	case errors.As(err, &ue):
+		return "unknown issuer (self-signed?)"
+	case errors.As(err, &he):
+		return "issued for another name"
+	}
+	msg := err.Error()
+	if i := strings.LastIndex(msg, "x509: "); i >= 0 {
+		msg = msg[i+6:]
+	}
+	return msg
+}
+
 func tlsInfo(cs *tls.ConnectionState, verr error) *TLSInfo {
 	ti := &TLSInfo{
 		Version:  tls.VersionName(cs.Version),
@@ -786,10 +806,7 @@ func tlsInfo(cs *tls.ConnectionState, verr error) *TLSInfo {
 		Names:    []string{},
 	}
 	if verr != nil {
-		ti.VerifyError = verr.Error()
-		if i := strings.LastIndex(ti.VerifyError, ": x509: "); i >= 0 {
-			ti.VerifyError = ti.VerifyError[i+2:]
-		}
+		ti.VerifyError = certProblem(verr)
 	}
 	if len(cs.PeerCertificates) > 0 {
 		c := cs.PeerCertificates[0]
