@@ -39,7 +39,9 @@ const (
 
 type Port struct {
 	Port    int    `json:"port"`
-	Service string `json:"service"`
+	Service string `json:"service"`           // what the port usually is
+	Banner  string `json:"banner,omitempty"`  // what it said it is: "AirTunes/1005.13.5"
+	Product string `json:"product,omitempty"` // banner as a name: "AirPlay"
 }
 
 type Device struct {

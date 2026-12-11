@@ -18,6 +18,7 @@
   background: var(--bg); border: 1px solid var(--line); color: var(--text); text-decoration: none; white-space: nowrap;
 }
 .net-port b { color: var(--amber); font-weight: 600; }
+.net-prod { color: var(--accent); }
 a.net-port:hover { border-color: var(--accent); }
 tr.net-off td { opacity: .55; }
 .net-note { margin: 10px 0 0; }

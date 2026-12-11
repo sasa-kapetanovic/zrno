@@ -141,11 +141,11 @@ func reverseDNS(ctx context.Context, ip string) string {
 // commonPorts: a short, fixed list — enough to tell what a device is
 // (router, printer, NAS, camera, another Pi), not a full port scan.
 var commonPorts = []Port{
-	{21, "ftp"}, {22, "ssh"}, {23, "telnet"}, {53, "dns"}, {80, "http"},
-	{139, "netbios"}, {443, "https"}, {445, "smb"}, {548, "afp"}, {554, "rtsp"},
-	{631, "ipp"}, {1883, "mqtt"}, {3389, "rdp"}, {5000, "upnp/http"},
-	{5900, "vnc"}, {8080, "http-alt"}, {8123, "home-assistant"},
-	{8443, "https-alt"}, {9100, "printer"}, {62078, "iphone-sync"},
+	{Port: 21, Service: "ftp"}, {Port: 22, Service: "ssh"}, {Port: 23, Service: "telnet"}, {Port: 53, Service: "dns"}, {Port: 80, Service: "http"},
+	{Port: 139, Service: "netbios"}, {Port: 443, Service: "https"}, {Port: 445, Service: "smb"}, {Port: 548, Service: "afp"}, {Port: 554, Service: "rtsp"},
+	{Port: 631, Service: "ipp"}, {Port: 1883, Service: "mqtt"}, {Port: 3389, Service: "rdp"}, {Port: 5000, Service: "http-5000"},
+	{Port: 5900, Service: "vnc"}, {Port: 8080, Service: "http-alt"}, {Port: 8123, Service: "home-assistant"},
+	{Port: 8443, Service: "https-alt"}, {Port: 9100, Service: "printer"}, {Port: 62078, Service: "iphone-sync"},
 }
 
 // checkPorts tries a TCP connect to each common port of each host, at most
@@ -169,6 +169,7 @@ func checkPorts(ctx context.Context, ips []net.IP, parallel int, progress func()
 				if err != nil {
 					return
 				}
+				p.Banner = grab(c, ip.String(), p.Port)
 				_ = c.Close()
 				mu.Lock()
 				out[ip.String()] = append(out[ip.String()], p)

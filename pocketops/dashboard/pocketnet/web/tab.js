@@ -127,10 +127,15 @@
       const ports = d.ports == null ? '<span class="desc">—</span>'
         : d.ports.length === 0 ? '<span class="desc">none open</span>'
           : d.ports.map((x) => {
-            const lbl = `<b>${x.port}</b> ${esc(x.service)}`;
+            // product = what the port said it is (Server header / greeting);
+            // service = what that port number usually is
+            const lbl = x.product
+              ? `<b>${x.port}</b> <span class="net-prod">${esc(x.product)}</span>`
+              : `<b>${x.port}</b> ${esc(x.service)}`;
+            const tip = esc(x.banner ? `${x.service}: ${x.banner}` : x.service);
             return http[x.port] && !isPrivate() && d.online
-              ? `<a class="net-port" href="${http[x.port]}://${esc(d.ip)}:${x.port}/" target="_blank" rel="noopener">${lbl}</a>`
-              : `<span class="net-port">${lbl}</span>`;
+              ? `<a class="net-port" title="${tip}" href="${http[x.port]}://${esc(d.ip)}:${x.port}/" target="_blank" rel="noopener">${lbl}</a>`
+              : `<span class="net-port" title="${tip}">${lbl}</span>`;
           }).join("");
       return `<tr class="${d.online ? "" : "net-off"}">
         <td><span class="badge ${d.online ? "ok" : ""}"></span>${esc(title)}

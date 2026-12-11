@@ -77,8 +77,13 @@ func pg(q string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(q, ") STRICT;", ");"), "INTEGER", "BIGINT")
 }
 
+// v2: what an open port said it is (Server header, SSH/FTP greeting).
+const schemaV2 = `ALTER TABLE net_ports ADD COLUMN banner TEXT NOT NULL DEFAULT ''`
+
+// Append-only: never edit a step that has shipped.
 var migrations = []store.Migration{
 	{SQLite: schemaV1, Postgres: pg(schemaV1)},
+	{SQLite: schemaV2, Postgres: schemaV2},
 }
 
 type netDB struct{ db *store.DB }
@@ -237,15 +242,21 @@ func savePorts(tx *store.Tx, devID string, ports []Port, compare bool, now int64
 	cur := map[int]bool{}
 	for _, p := range ports {
 		cur[p.Port] = true
+		// upsert: an already-open port keeps first_seen but takes the new banner
+		if _, err := tx.Exec(`INSERT INTO net_ports (device_id, port, service, banner, first_seen) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (device_id, port) DO UPDATE SET service = excluded.service, banner = excluded.banner`,
+			devID, p.Port, p.Service, p.Banner, now); err != nil {
+			return err
+		}
 		if _, ok := old[p.Port]; ok {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO net_ports (device_id, port, service, first_seen) VALUES (?, ?, ?, ?)`,
-			devID, p.Port, p.Service, now); err != nil {
-			return err
-		}
 		if compare {
-			if err := event(devID, "port_open", fmt.Sprintf("%d %s", p.Port, p.Service)); err != nil {
+			name := p.Service
+			if pr := product(p.Banner); pr != "" {
+				name = pr
+			}
+			if err := event(devID, "port_open", fmt.Sprintf("%d %s", p.Port, name)); err != nil {
 				return err
 			}
 		}
@@ -330,7 +341,7 @@ func (n *netDB) lastScan(netID string) *Scan {
 
 func (n *netDB) devices(netID string) ([]Device, error) {
 	ports := map[string][]Port{}
-	prow, err := n.db.Query(`SELECT p.device_id, p.port, p.service FROM net_ports p
+	prow, err := n.db.Query(`SELECT p.device_id, p.port, p.service, p.banner FROM net_ports p
 		JOIN net_devices d ON d.id = p.device_id WHERE d.network_id = ? ORDER BY p.port`, netID)
 	if err != nil {
 		return nil, err
@@ -338,10 +349,11 @@ func (n *netDB) devices(netID string) ([]Device, error) {
 	for prow.Next() {
 		var id string
 		var p Port
-		if err := prow.Scan(&id, &p.Port, &p.Service); err != nil {
+		if err := prow.Scan(&id, &p.Port, &p.Service, &p.Banner); err != nil {
 			prow.Close()
 			return nil, err
 		}
+		p.Product = product(p.Banner) // derived on read: a better table fixes old scans too
 		ports[id] = append(ports[id], p)
 	}
 	prow.Close()

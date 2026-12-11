@@ -24,13 +24,13 @@ func testSaveScanEvents(t *testing.T, db *store.DB) {
 		}
 		return id
 	}
-	router := seenDevice{MAC: "aa:00:00:00:00:01", IP: "10.9.0.1", Ports: []Port{{22, "ssh"}}}
+	router := seenDevice{MAC: "aa:00:00:00:00:01", IP: "10.9.0.1", Ports: []Port{{Port: 22, Service: "ssh"}}}
 	phone := seenDevice{MAC: "da:00:00:00:00:02", IP: "10.9.0.50", RandomMAC: true, Ports: []Port{}}
 
 	id := scan(1000, router, phone) // both new
 	scan(2000, router)              // phone left
 	router2 := router
-	router2.Ports = []Port{{22, "ssh"}, {80, "http"}} // port opened
+	router2.Ports = []Port{{Port: 22, Service: "ssh", Banner: "OpenSSH_9.2p1"}, {Port: 80, Service: "http", Banner: ""}} // port opened, ssh banner learned
 	phone2 := phone
 	phone2.IP = "10.9.0.51" // phone back with new IP
 	scan(3000, router2, phone2)
@@ -56,8 +56,8 @@ func testSaveScanEvents(t *testing.T, db *store.DB) {
 	}
 	ds, _ := n.devices(id)
 	for _, d := range ds {
-		if d.MAC == router.MAC && len(d.Ports) != 2 {
-			t.Fatalf("router ports %v", d.Ports)
+		if d.MAC == router.MAC && (len(d.Ports) != 2 || d.Ports[0].Banner != "OpenSSH_9.2p1" || d.Ports[0].Product != "OpenSSH") {
+			t.Fatalf("router ports %+v", d.Ports)
 		}
 		if d.MAC == phone.MAC && (d.Ports == nil || len(d.Ports) != 0) {
 			t.Fatalf("phone ports must be checked-and-empty, got %v", d.Ports)
