@@ -61,7 +61,7 @@ func mountModules(mux *http.ServeMux, iface string, db *store.DB, enabled string
 		assets := m.Assets()
 		_, err = fs.Stat(assets, "tab.css")
 		m.Register(mux)
-		mux.Handle("GET /m/"+m.ID()+"/", http.StripPrefix("/m/"+m.ID()+"/", http.FileServer(http.FS(assets))))
+		mux.Handle("GET /m/"+m.ID()+"/", noCache(http.StripPrefix("/m/"+m.ID()+"/", http.FileServer(http.FS(assets)))))
 		infos = append(infos, moduleInfo{ID: m.ID(), Title: m.Title(), CSS: err == nil})
 		log.Printf("module %s (%s) enabled", m.ID(), m.Title())
 	}

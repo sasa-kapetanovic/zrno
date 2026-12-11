@@ -78,7 +78,7 @@ func main() {
 		writeJSON(w, modules)
 	})
 	web, _ := fs.Sub(webFS, "web")
-	mux.Handle("GET /", http.FileServer(http.FS(web)))
+	mux.Handle("GET /", noCache(http.FileServer(http.FS(web))))
 
 	var h http.Handler = mux
 	if !*noAuth {
@@ -100,6 +100,16 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// noCache makes browsers re-check the UI files on every load: embedded
+// files carry no date, so without it a stale script can outlive a deploy.
+// They are a few KiB on the local network, so refetching costs nothing.
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
 }
 
 func basicAuth(user, pass string, next http.Handler) http.Handler {
