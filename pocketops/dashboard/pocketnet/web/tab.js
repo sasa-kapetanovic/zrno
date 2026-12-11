@@ -132,7 +132,8 @@
             const lbl = x.product
               ? `<b>${x.port}</b> <span class="net-prod">${esc(x.product)}</span>`
               : `<b>${x.port}</b> ${esc(x.service)}`;
-            const tip = esc(x.banner ? `${x.service}: ${x.banner}` : x.service);
+            // raw banners can carry hostnames: hidden in privacy mode
+            const tip = esc(x.banner && !isPrivate() ? `${x.service}: ${x.banner}` : x.service);
             return http[x.port] && !isPrivate() && d.online
               ? `<a class="net-port" title="${tip}" href="${http[x.port]}://${esc(d.ip)}:${x.port}/" target="_blank" rel="noopener">${lbl}</a>`
               : `<span class="net-port" title="${tip}">${lbl}</span>`;

@@ -253,7 +253,7 @@ func savePorts(tx *store.Tx, devID string, ports []Port, compare bool, now int64
 		}
 		if compare {
 			name := p.Service
-			if pr := product(p.Banner); pr != "" {
+			if pr := product(p.Port, p.Banner); pr != "" {
 				name = pr
 			}
 			if err := event(devID, "port_open", fmt.Sprintf("%d %s", p.Port, name)); err != nil {
@@ -353,7 +353,7 @@ func (n *netDB) devices(netID string) ([]Device, error) {
 			prow.Close()
 			return nil, err
 		}
-		p.Product = product(p.Banner) // derived on read: a better table fixes old scans too
+		p.Product = product(p.Port, p.Banner) // derived on read: a better table fixes old scans too
 		ports[id] = append(ports[id], p)
 	}
 	prow.Close()

@@ -28,13 +28,30 @@ func grab(c net.Conn, host string, port int) string {
 	case 80, 631, 5000, 8080, 8123:
 		return httpServer(c, host)
 	case 443, 8443:
-		tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true}) // reading a header, not trusting it
+		tc := tls.Client(c, tlsProbe)
 		if tc.Handshake() != nil {
 			return ""
 		}
 		return httpServer(tc, host)
 	}
 	return ""
+}
+
+// tlsProbe accepts whatever old TLS an embedded device speaks (printers,
+// routers: TLS 1.0, RSA key exchange — off by default in Go). We only read
+// one header and send nothing secret, so weak crypto costs nothing here.
+var tlsProbe = &tls.Config{
+	InsecureSkipVerify: true,
+	MinVersion:         tls.VersionTLS10,
+	CipherSuites:       allSuites(),
+}
+
+func allSuites() []uint16 {
+	var ids []uint16
+	for _, s := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
+		ids = append(ids, s.ID)
+	}
+	return ids
 }
 
 // greeting reads the first line a server sends on its own:
@@ -79,6 +96,11 @@ func clean(s string) string {
 // First match wins; matched case-insensitively against the banner.
 var products = []struct{ match, name string }{
 	{"airtunes", "AirPlay"},
+	{"mikrotik", "MikroTik"},
+	{"vsftpd", "vsftpd"},
+	{"proftpd", "ProFTPD"},
+	{"pure-ftpd", "Pure-FTPd"},
+	{"filezilla", "FileZilla"},
 	{"miniupnpd", "UPnP"},
 	{"upnp", "UPnP"},
 	{"cups", "CUPS printing"},
@@ -93,8 +115,11 @@ var products = []struct{ match, name string }{
 }
 
 // product names a banner: a known one from the table, otherwise its first
-// word without the version ("nginx/1.24.0" → "nginx").
-func product(banner string) string {
+// word without the version ("nginx/1.24.0" → "nginx"). FTP greetings are
+// free text that often starts with the device's own name ("office-router
+// FTP server ready"), so on port 21 only table names are used: a hostname
+// must not show up as a product, least of all in privacy mode.
+func product(port int, banner string) string {
 	if banner == "" {
 		return ""
 	}
@@ -103,6 +128,9 @@ func product(banner string) string {
 		if strings.Contains(low, p.match) {
 			return p.name
 		}
+	}
+	if port == 21 {
+		return ""
 	}
 	if i := strings.IndexAny(banner, "/ _("); i > 0 {
 		return banner[:i]

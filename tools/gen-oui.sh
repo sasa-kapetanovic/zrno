@@ -18,7 +18,7 @@ curl -fsSL "$url" | gunzip | awk -F'\t' '
     n = ($3 != "") ? $3 : $2
     gsub(/[[:space:]]+$/, "", n)
     # drop legal/company suffixes: "Apple, Inc." -> "Apple"
-    while (sub(/[ ,.]+(Inc|Ltd|LTD|Limited|LIMITED|Co|CO|Corp|Corporation|CORPORATION|Company|GmbH|AG|SA|S\.A|SAS|BV|B\.V|AB|Oy|Corporate|CORPORATE|LLC|Llc|PLC|Pte|Pty|KG|SRL|S\.r\.l|SpA|NV|ASA|A\/S|AS|Technology|Technologies|TECHNOLOGY|Electronics|International|Holdings|Group)[.,]*$/, "", n)) {}
+    while (sub(/[ ,.]+(Inc|INC|inc|Incorporated|INCORPORATED|Ltd|LTD|Limited|LIMITED|Co|CO|Corp|CORP|Corporation|CORPORATION|Company|COMPANY|GmbH|AG|SA|S\.A|SAS|BV|B\.V|AB|Oy|Corporate|CORPORATE|LLC|Llc|PLC|Pte|Pty|KG|SRL|S\.r\.l|SpA|NV|ASA|A\/S|AS|Technology|Technologies|TECHNOLOGY|Electronics|International|Holdings|Group)[.,]*$/, "", n)) {}
     if (length(n) > 32) { n = substr(n, 1, 32); sub(/[ ,.(-]+[^ ]*$/, "", n) } # cut at a word
     print k "\t" n
   }' | gzip -9n > "$out"

@@ -1,6 +1,7 @@
 package pocketnet
 
 import (
+	"crypto/tls"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -33,7 +34,13 @@ func TestGrabHTTP(t *testing.T) {
 		t.Fatalf("http banner %q", got)
 	}
 
-	tlsSrv := httptest.NewTLSServer(h) // self-signed, like a router's admin page
+	tlsSrv := httptest.NewUnstartedServer(h) // self-signed, old TLS: like a printer's admin page
+	tlsSrv.TLS = &tls.Config{
+		MinVersion:   tls.VersionTLS10,
+		MaxVersion:   tls.VersionTLS10,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA}, // RSA key exchange, off by default in Go
+	}
+	tlsSrv.StartTLS()
 	defer tlsSrv.Close()
 	host = strings.TrimPrefix(tlsSrv.URL, "https://")
 	if got := grab(dial(t, host), "127.0.0.1", 443); got != "AirTunes/1005.13.5" {
@@ -83,6 +90,12 @@ func TestGrabSilent(t *testing.T) {
 }
 
 func TestProduct(t *testing.T) {
+	if got := product(21, "office-gw FTP server (MikroTik 6.49.10) ready"); got != "MikroTik" {
+		t.Errorf("mikrotik ftp: %q", got)
+	}
+	if got := product(21, "office-gw FTP server ready"); got != "" {
+		t.Errorf("unknown ftp greeting must not name a product (hostname leak): %q", got)
+	}
 	for banner, want := range map[string]string{
 		"AirTunes/1005.13.5":             "AirPlay",
 		"Linux/5.4 UPnP/1.0 miniupnpd/2": "UPnP",
@@ -93,7 +106,7 @@ func TestProduct(t *testing.T) {
 		"lighttpd":                       "lighttpd",
 		"":                               "",
 	} {
-		if got := product(banner); got != want {
+		if got := product(80, banner); got != want {
 			t.Errorf("product(%q) = %q, want %q", banner, got, want)
 		}
 	}
