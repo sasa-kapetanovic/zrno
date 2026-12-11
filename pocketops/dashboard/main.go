@@ -1,9 +1,10 @@
-// PocketOps dashboard: read-only system monitor for a Raspberry Pi Zero W.
+// zrno core: the web server of the box. It does login, security headers,
+// the database and the UI shell (header, privacy mode, tabs), and mounts
+// the Pocket* modules (modules.go), which bring everything else.
 // Single static binary; the web UI is embedded. No runtime dependencies.
 package main
 
 import (
-	"context"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"time"
 
+	"pocketops/dashboard/box"
 	"pocketops/dashboard/store"
 )
 
@@ -32,7 +34,7 @@ func main() {
 	iface := flag.String("iface", envOr("POCKETOPS_IFACE", "wlan0"), "Wi-Fi interface")
 	noAuth := flag.Bool("no-auth", false, "disable login (local testing only)")
 	dbPath := flag.String("db", envOr("POCKETOPS_DB", "/var/lib/zrno/zrno.db"), "zrno database (SQLite file)")
-	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules to enable: "all", "none" or a list like "net"`)
+	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules to enable: "all", "none" or a list like "ops,net"`)
 	flag.Parse()
 
 	user := envOr("POCKETOPS_USER", "kapa")
@@ -41,31 +43,6 @@ func main() {
 		log.Fatal("POCKETOPS_PASSWORD not set (use -no-auth only for local testing)")
 	}
 
-	col := NewCollector(*iface, 900) // 900 samples x 2 s = 30 min of history
-	go col.Run(2 * time.Second)
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/history", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, col.History())
-	})
-	mux.HandleFunc("GET /api/stream", col.ServeSSE)
-	mux.HandleFunc("GET /api/system", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, systemInfo(r.Context()))
-	})
-	mux.HandleFunc("GET /api/network", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, networkInfo(*iface))
-	})
-	mux.HandleFunc("GET /api/services", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, services())
-	})
-	mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
-		lines, err := logs(r.Context(), r.URL.Query().Get("unit"), r.URL.Query().Get("prio"), r.URL.Query().Get("n"))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, map[string]any{"units": logUnits(), "lines": lines})
-	})
 	db, err := store.OpenSQLite(*dbPath)
 	if err != nil {
 		log.Printf("database %s: %v (modules that need it stay off)", *dbPath, err)
@@ -73,7 +50,34 @@ func main() {
 	} else {
 		log.Printf("database %s (box %s)", *dbPath, db.BoxID)
 	}
-	modules := mountModules(mux, *iface, db, *mods)
+	auth := !*noAuth
+	h := newHandler(config{iface: *iface, db: db, modules: *mods, auth: auth, user: user, pass: pass})
+
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		// no WriteTimeout: modules may keep live (SSE) connections open
+	}
+	log.Printf("zrno listening on %s (iface %s, auth %v)", *addr, *iface, auth)
+	log.Fatal(srv.ListenAndServe())
+}
+
+type config struct {
+	iface      string
+	db         *store.DB // nil: modules that need it stay off
+	modules    string    // "all", "none" or a list like "ops,net"
+	auth       bool
+	user, pass string
+}
+
+// newHandler builds the whole web app: core routes, modules, UI shell.
+func newHandler(c config) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/box", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, boxInfo(c.iface))
+	})
+	modules := mountModules(mux, c.iface, c.db, c.modules)
 	mux.HandleFunc("GET /api/modules", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, modules)
 	})
@@ -81,19 +85,10 @@ func main() {
 	mux.Handle("GET /", noCache(http.FileServer(http.FS(web))))
 
 	var h http.Handler = mux
-	if !*noAuth {
-		h = basicAuth(user, pass, h)
+	if c.auth {
+		h = basicAuth(c.user, c.pass, h)
 	}
-	h = securityHeaders(h)
-
-	srv := &http.Server{
-		Addr:              *addr,
-		Handler:           h,
-		ReadHeaderTimeout: 10 * time.Second,
-		// no WriteTimeout: /api/stream is a long-lived SSE connection
-	}
-	log.Printf("PocketOps dashboard listening on %s (iface %s, auth %v)", *addr, *iface, !*noAuth)
-	log.Fatal(srv.ListenAndServe())
+	return securityHeaders(h)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -137,10 +132,21 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// run executes a command with a timeout and returns trimmed stdout.
-func run(ctx context.Context, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	out, err := commandOutput(ctx, name, args...)
-	return out, err
+// BoxInfo is what the header shows on every page: which Pi, and how it is
+// connected. Saved names come in a stable order so privacy aliases
+// ("Wi-Fi A", "Wi-Fi B") stay the same across modules.
+type BoxInfo struct {
+	Hostname string   `json:"hostname"`
+	Mode     string   `json:"mode"` // client | ap | offline
+	SSID     string   `json:"ssid"`
+	Saved    []string `json:"saved"`
+}
+
+func boxInfo(iface string) BoxInfo {
+	n := box.Network(iface)
+	b := BoxInfo{Hostname: box.Hostname(), Mode: n.Mode, SSID: n.SSID, Saved: []string{}}
+	for _, s := range n.Saved {
+		b.Saved = append(b.Saved, s.Name)
+	}
+	return b
 }

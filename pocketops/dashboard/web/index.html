@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f14">
-<title>PocketOps</title>
+<title>zrno</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,81 +12,17 @@
 <header class="top">
   <div class="brand">
     <span class="live" id="live" title="live connection"></span>
-    <strong>PocketOps</strong>
+    <strong>zrno</strong>
     <span class="host" id="host">…</span>
     <span class="mode" id="mode"></span>
     <button class="privacy" id="privacy" type="button">Privacy</button>
   </div>
-  <nav id="tabs">
-    <button data-tab="overview" class="on">Overview</button>
-    <button data-tab="network">Network</button>
-    <button data-tab="services">Services</button>
-    <button data-tab="logs">Logs</button>
-  </nav>
+  <nav id="tabs"></nav>
 </header>
 
 <main>
-  <section id="overview" class="tab on">
-    <div class="grid metrics">
-      <article class="card metric" id="m-cpu">
-        <div class="label">CPU</div>
-        <div class="value"><span class="num">–</span><span class="unit">%</span></div>
-        <canvas></canvas>
-        <div class="sub"></div>
-      </article>
-      <article class="card metric" id="m-mem">
-        <div class="label">Memory</div>
-        <div class="value"><span class="num">–</span><span class="unit">MiB</span></div>
-        <canvas></canvas>
-        <div class="sub"></div>
-      </article>
-      <article class="card metric" id="m-temp">
-        <div class="label">Temperature</div>
-        <div class="value"><span class="num">–</span><span class="unit">°C</span></div>
-        <canvas></canvas>
-        <div class="sub"></div>
-      </article>
-      <article class="card metric" id="m-net">
-        <div class="label">Network <span class="legend"><i class="rx"></i>down <i class="tx"></i>up</span></div>
-        <div class="value"><span class="num">–</span><span class="unit"></span></div>
-        <canvas></canvas>
-        <div class="sub"></div>
-      </article>
-    </div>
-    <div class="grid two">
-      <article class="card"><h2>System</h2><dl id="sysinfo"></dl></article>
-      <article class="card"><h2>Health</h2><dl id="health"></dl></article>
-    </div>
-  </section>
-
-  <section id="network" class="tab">
-    <div class="grid two">
-      <article class="card"><h2>Connection</h2><dl id="netinfo"></dl></article>
-      <article class="card"><h2>Wi-Fi fallback</h2><dl id="fallback"></dl></article>
-    </div>
-    <article class="card"><h2>Saved networks</h2><table id="saved"></table></article>
-  </section>
-
-  <section id="services" class="tab">
-    <article class="card"><h2>Services</h2><table id="svc"></table></article>
-  </section>
-
-  <section id="logs" class="tab">
-    <article class="card">
-      <div class="toolbar">
-        <select id="logunit"><option value="">All (system)</option></select>
-        <select id="logprio">
-          <option value="">All levels</option>
-          <option value="warning">Warnings+</option>
-          <option value="err">Errors</option>
-        </select>
-        <button id="logrefresh">Refresh</button>
-      </div>
-      <pre id="logout">…</pre>
-    </article>
-  </section>
+  <p class="desc empty" id="empty" hidden>No modules are switched on (<code>POCKETOPS_MODULES</code>).</p>
 </main>
-<footer>updates every 2 s · <span id="updated"></span></footer>
 <script src="app.js"></script>
 </body>
 </html>

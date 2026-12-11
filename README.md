@@ -148,12 +148,23 @@ deleted after each scan; devices and their names are kept.
 
 ## Modules
 
+The dashboard is a small **core** plus modules. The core does login, security
+headers, the database and the UI shell: the header (box name, Wi-Fi mode,
+privacy mode) and one tab per module. Everything else is a module:
+
+| id    | module    | what it does |
+|-------|-----------|--------------|
+| `ops` | PocketOps | Overview (live CPU, memory, temperature, traffic), Network, Services, Logs |
+| `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP) |
+
 Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
 (in `/etc/pocketops/dashboard.env`) or `-modules`: `all` (default), `none`,
-or a list like `net`. Each module implements a small Go interface
+or a list like `ops,net`. A module that is off costs nothing: no routes, no
+background work, no tables. Each one implements a small Go interface
 (`modules.go`: id, title, routes under `/api/<id>/`, embedded UI files served
-at `/m/<id>/`), and its `tab.js` registers a tab with the core UI through
-`window.zrno`.
+at `/m/<id>/`), and its `tab.js` fills its tab and registers with the core UI
+through `window.zrno` (shared helpers: privacy masking, formatting, fetch).
+Links are `#<id>` or `#<id>/<view>`, e.g. `#ops/logs` or `#net`.
 
 ## Repository layout
 
@@ -161,10 +172,13 @@ at `/m/<id>/`), and its `tab.js` registers a tab with the core UI through
 flash.sh                     write Raspberry Pi OS to a microSD + preconfigure it (cloud-init)
 pocketops/
 ├── Makefile                 build (cross-compile) / deploy / logs
-├── dashboard/               Go web dashboard (core UI in dashboard/web)
-│   ├── modules.go           module interface + registry
+├── dashboard/               Go web dashboard: zrno core + modules
+│   ├── main.go, modules.go  zrno core: server, login, module registry
+│   ├── web/                 core UI shell (header, tabs, privacy mode)
+│   ├── box/                 the Pi itself: hostname, Wi-Fi state (D-Bus)
 │   ├── store/               storage core (SQLite now, PostgreSQL-ready)
-│   └── pocketnet/           PocketNet module (device scan, tools, its own web/ tab)
+│   ├── ops/                 PocketOps module (metrics, network, services, logs)
+│   └── pocketnet/           PocketNet module (device scan, tools)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic
 │   ├── install.sh           one-time setup on the Pi: AP profile, priorities, fallback service
@@ -249,13 +263,13 @@ binary to the run as a downloadable artifact.
 ## Roadmap
 
 zrno grows as **one binary with modules**, not separate services: a shared core
-(HTTP server, login, UI shell, privacy mode, live updates) plus `Pocket*` modules
+(HTTP server, login, UI shell, privacy mode, database) plus `Pocket*` modules
 that each add their own API routes and UI tab, and can be switched off in config.
 That keeps the Pi Zero's 427 MiB of RAM and single core free.
 
 ```
 zrno
-├── core           # server, auth, UI shell, SSE
+├── core           # server, auth, UI shell, privacy  ✅ done
 ├── PocketOps      # system monitoring            ✅ done
 ├── PocketNet      # network scan + diagnostic tools  ✅ done
 ├── PocketDrop     # local file sharing
@@ -266,7 +280,7 @@ zrno
 
 1. [x] Wi-Fi fallback with own access point
 2. [x] PocketOps — read-only dashboard
-3. [ ] **zrno core** — split the dashboard into core + PocketOps module
+3. [x] **zrno core** — split the dashboard into core + PocketOps module
 4. [x] **PocketNet** — device scan of the Pi's own subnet (ports, banners,
        per-network history) + ping, traceroute, DNS lookup, HTTP check
        *(scans: only the network the Pi is on; tools: one target per run)*
