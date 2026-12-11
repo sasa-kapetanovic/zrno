@@ -1,9 +1,14 @@
 "use strict";
-// PocketNet "Devices" tab. Loaded by the core UI (app.js) via window.zrno.
+// PocketNet tab: "Devices" (this file) and "Tools" (tools.js, loaded on
+// first use). Loaded by the core UI (app.js) via window.zrno.
 (() => {
   const { esc, ip, mac, getJSON, ssid, isPrivate } = window.zrno;
   const sec = document.getElementById("net");
   sec.innerHTML = `
+    <div class="net-seg net-views" id="net-views">
+      <button type="button" data-view="devices">Devices</button><button type="button" data-view="tools">Tools</button>
+    </div>
+    <div id="net-v-devices">
     <article class="card">
       <div class="toolbar">
         <select id="net-net" title="network"></select>
@@ -16,12 +21,14 @@
       <table id="net-table"></table>
       <p class="desc net-note">Scans only the network the Pi is on (at most 254 addresses), only when you press the button.
         "Online" means it answered within the last ~30 s. Port check tries <span id="net-portlist"></span>.
-        Tap ✎ to name a device or network.</p>
+        Tap ✎ to name a device or network, tap an IP to ping it.</p>
     </article>
     <article class="card">
       <h2>Changes <span class="desc" id="net-keep"></span></h2>
       <table id="net-events"></table>
-    </article>`;
+    </article>
+    </div>
+    <div id="net-v-tools" hidden></div>`;
 
   const $ = (s) => sec.querySelector(s);
   const XH = { "X-Zrno": "1" };
@@ -142,7 +149,7 @@
         <td><span class="badge ${d.online ? "ok" : ""}"></span>${esc(title)}
           <button class="net-edit" type="button" data-id="${esc(d.id)}" title="Name this device">✎</button> ${tags}
           <div class="desc">${esc(sub)}</div></td>
-        <td class="mono">${esc(ip(d.ip))}</td>
+        <td class="mono"><button class="net-ip" type="button" data-ip="${esc(d.ip)}" title="Ping, trace … this device">${esc(ip(d.ip))}</button></td>
         <td class="mono hide-sm">${esc(mac(d.mac))}</td>
         <td><div class="net-ports">${d.self ? '<span class="desc">—</span>' : ports}</div></td>
         <td class="desc hide-sm">${d.online ? "online" : "seen " + ago(d.lastSeen)}</td></tr>`;
@@ -150,6 +157,9 @@
     $("#net-table").innerHTML = rows
       ? `<tr><th>Device</th><th>IP</th><th class="hide-sm">MAC</th><th>Open ports</th><th class="hide-sm">Seen</th></tr>${rows}`
       : "";
+    $("#net-table").querySelectorAll(".net-ip").forEach((b) => {
+      b.onclick = async () => { await view("tools"); window.zrnoNetTools.open(b.dataset.ip); };
+    });
     $("#net-table").querySelectorAll(".net-edit").forEach((b) => {
       const d = s.devices.find((x) => x.id === b.dataset.id);
       b.onclick = () => label("device", d.id, d.label);
@@ -201,9 +211,35 @@
     poll();
   };
 
+  // ---- views: Devices | Tools ----
+  let current = sessionStorage.getItem("net-view") || "devices", toolsReady = null;
+  function loadTools() {
+    toolsReady ??= new Promise((ok, fail) => {
+      const sc = document.createElement("script");
+      sc.src = "m/net/tools.js";
+      sc.onload = () => { window.zrnoNetTools.mount($("#net-v-tools")); ok(); };
+      sc.onerror = fail;
+      document.body.append(sc);
+    });
+    return toolsReady;
+  }
+  async function view(v) {
+    current = v;
+    sessionStorage.setItem("net-view", v);
+    sec.querySelectorAll("#net-views button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+    $("#net-v-devices").hidden = v !== "devices";
+    $("#net-v-tools").hidden = v !== "tools";
+    if (v === "tools") { await loadTools(); window.zrnoNetTools.load(); }
+  }
+  $("#net-views").onclick = (e) => { if (e.target.dataset.view) view(e.target.dataset.view); };
+
   async function open() {
+    await view(current);
     await loadNetworks();
     await poll();
   }
-  window.zrno.tab("net", { load: open, onPrivacy: () => { renderNetworks(); load(); } });
+  window.zrno.tab("net", {
+    load: open,
+    onPrivacy: () => { renderNetworks(); load(); window.zrnoNetTools?.render(); },
+  });
 })();

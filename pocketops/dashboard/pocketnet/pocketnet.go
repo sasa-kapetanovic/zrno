@@ -1,10 +1,14 @@
-// Package pocketnet is the PocketNet module: discovers devices on the network
-// the Pi is attached to (its own /24 at most) and checks a few common ports.
-// Every network gets its own device list and change history in the zrno
-// database (see db.go).
+// Package pocketnet is the PocketNet module.
 //
-// Guardrails: the target is always the Pi's own on-link subnet (no user-given
-// targets), a scan only runs when asked for, one at a time, with a cooldown.
+// Devices: discovers devices on the network the Pi is attached to (its own
+// /24 at most) and checks a few common ports. Every network gets its own
+// device list and change history in the zrno database (see db.go).
+// Guardrails: the target is always the Pi's own on-link subnet (no
+// user-given targets), a scan only runs when asked for, one at a time,
+// with a cooldown.
+//
+// Tools (tools.go): ping, traceroute, DNS lookup and HTTP check against one
+// host or URL per run, one run at a time.
 package pocketnet
 
 import (
@@ -79,6 +83,8 @@ type Module struct {
 	db       *netDB
 	keepDays int
 
+	tools tools // ping / trace / DNS / HTTP
+
 	mu      sync.Mutex
 	prog    Progress
 	lastRun time.Time
@@ -101,7 +107,7 @@ func New(iface string, db *store.DB, ssid func() string) (*Module, error) {
 }
 
 func (m *Module) ID() string    { return "net" }
-func (m *Module) Title() string { return "Devices" }
+func (m *Module) Title() string { return "PocketNet" }
 func (m *Module) Assets() fs.FS { w, _ := fs.Sub(webFS, "web"); return w }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -110,6 +116,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/net/events", m.handleEvents)
 	mux.HandleFunc("POST /api/net/scan", m.handleScan)
 	mux.HandleFunc("POST /api/net/label", m.handleLabel)
+	mux.HandleFunc("GET /api/net/tool", m.handleToolGet)
+	mux.HandleFunc("POST /api/net/tool", m.handleToolStart)
+	mux.HandleFunc("POST /api/net/tool/stop", m.handleToolStop)
 }
 
 // --- HTTP ---------------------------------------------------------------------

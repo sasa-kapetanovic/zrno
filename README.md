@@ -11,17 +11,20 @@ Its first module is **PocketOps**:
 - 📶 **Wi-Fi fallback** — joins the best known network; if none is around it
   starts its own access point (`PocketOps`, `10.42.0.1`) and keeps looking.
 - 📊 **Dashboard** — live CPU, memory, temperature, network, services and logs,
-  in a single ~11 MB Go binary with the UI embedded. Works offline.
+  in a single ~12 MB Go binary with the UI embedded. Works offline.
 
 Its second module is **PocketNet**:
 
 - 🔎 **Devices** — press *Scan network* to see what's on the network the Pi is
   on: IP, MAC, maker, name (DHCP lease / mDNS / reverse DNS) and which common
-  ports are open (ssh, http, smb, printer, …). On the access point that's
-  simply "who is connected to my Pi".
+  ports are open — named from what the port itself answers (AirPlay, OpenSSH,
+  nginx, UPnP, …). On the access point that's simply "who is connected to my Pi".
 - 🗂️ **Per-network history** — every network (home, office, hotspot, …) keeps
   its own device list, your names for devices, and a 30-day log of changes:
   new device, joined, left, new IP, port opened/closed.
+- 🧰 **Tools** — ping, traceroute, DNS lookup (system resolver or any server)
+  and HTTP check (redirects, timing per phase, TLS certificate), run from the
+  Pi. Tap a device's IP to ping it.
 
 > Infrastructure budget: 0 €. Cloud dependency: none.
 > High availability: as long as the power bank lasts. 😄
@@ -88,11 +91,30 @@ Runs as the same unprivileged user, no root and no raw sockets:
    a 330 KB gzip instead of kept in RAM; phones' random MACs are flagged), name
    from the AP's DHCP leases, avahi (mDNS) over D-Bus, or reverse DNS.
 4. **Ports** (optional) — TCP connect to 20 common ports, 32 at a time, 0.8 s timeout.
+5. **Banners** — each open port is asked once what it is: SSH/FTP greetings,
+   the `Server:` header of one `HEAD /` on web ports (old TLS accepted, as
+   printers speak it). Max 1.5 s and 64 printable characters; the raw text is
+   stored, the friendly name (`AirTunes/…` → AirPlay) derived on read. FTP
+   greetings often start with the device's own name, so port 21 only shows
+   known names, and raw banners are hidden in privacy mode.
 
 Guardrails: the target is always the Pi's own on-link subnet, capped at a /24
 (you can't type in a target); scans only run on button press, one at a time,
 with a 10 s cooldown. A /24 takes ~5–10 s; the port check adds ~1 s per few devices.
 "Online" means it answered ARP within the last ~30 s (the kernel's cache).
+
+## PocketNet tools
+
+Ping, traceroute, DNS lookup and HTTP check — one host or URL per run, one run
+at a time, capped (20 pings, 30 hops, 5 redirects, 1 MiB read, 2 min).
+
+Ping and traceroute need no root either: they use Linux **ping sockets**
+(`SOCK_DGRAM` + `IPPROTO_ICMP`, allowed by `net.ipv4.ping_group_range`, which
+Raspberry Pi OS opens to all groups). Traceroute sends the same echo requests
+with a growing TTL; routers' *time exceeded* answers come back on the socket's
+error queue (`IP_RECVERR`) with the router's address. No raw sockets, no setuid
+`ping`. (Many desktops keep ping sockets off, so those tests skip there; they
+run in Docker and on the Pi.)
 
 ## Storage
 
@@ -142,7 +164,7 @@ pocketops/
 ├── dashboard/               Go web dashboard (core UI in dashboard/web)
 │   ├── modules.go           module interface + registry
 │   ├── store/               storage core (SQLite now, PostgreSQL-ready)
-│   └── pocketnet/           PocketNet module (device scan, its own web/ tab)
+│   └── pocketnet/           PocketNet module (device scan, tools, its own web/ tab)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic
 │   ├── install.sh           one-time setup on the Pi: AP profile, priorities, fallback service
@@ -235,7 +257,7 @@ That keeps the Pi Zero's 427 MiB of RAM and single core free.
 zrno
 ├── core           # server, auth, UI shell, SSE
 ├── PocketOps      # system monitoring            ✅ done
-├── PocketNet      # network diagnostic tools
+├── PocketNet      # network scan + diagnostic tools  ✅ done
 ├── PocketDrop     # local file sharing
 ├── PocketDocs     # offline documentation
 ├── PocketRunner   # scheduled automation
@@ -245,9 +267,9 @@ zrno
 1. [x] Wi-Fi fallback with own access point
 2. [x] PocketOps — read-only dashboard
 3. [ ] **zrno core** — split the dashboard into core + PocketOps module
-4. [ ] **PocketNet** — ✅ device scan + common-port check of the Pi's own subnet;
-       next: ping, DNS lookup, traceroute, HTTP check
-       *(only the network the Pi is on — never arbitrary targets)*
+4. [x] **PocketNet** — device scan of the Pi's own subnet (ports, banners,
+       per-network history) + ping, traceroute, DNS lookup, HTTP check
+       *(scans: only the network the Pi is on; tools: one target per run)*
 5. [ ] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
        first module that writes, so it comes with proper login and actions
        (add Wi-Fi networks, restart services), upload limits and its own folder
