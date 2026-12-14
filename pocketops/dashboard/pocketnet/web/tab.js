@@ -26,6 +26,11 @@
     <article class="card">
       <h2>Changes <span class="desc" id="net-keep"></span></h2>
       <table id="net-events"></table>
+      <div class="net-pager" id="net-pager" hidden>
+        <button type="button" id="net-newer">‹ Newer</button>
+        <span class="desc" id="net-page"></span>
+        <button type="button" id="net-older">Older ›</button>
+      </div>
     </article>
     </div>
     <div id="net-v-tools" hidden></div>`;
@@ -76,7 +81,9 @@
     sel.value = selected;
     $("#net-rename").disabled = !selected;
   }
-  $("#net-net").onchange = (e) => { selected = e.target.value; load(); };
+  $("#net-net").onchange = (e) => { selected = e.target.value; evOffset = 0; load(); };
+  $("#net-newer").onclick = () => { evOffset = Math.max(0, evOffset - PAGE); loadEvents(); };
+  $("#net-older").onclick = () => { evOffset += PAGE; loadEvents(); };
 
   async function label(kind, id, current) {
     const v = prompt(kind === "network" ? "Name this network (e.g. Office)" : "Name this device (e.g. Printer)", current || "");
@@ -169,7 +176,16 @@
     if (p.running) timer = setTimeout(poll, 1000);
   }
 
-  function renderEvents(ev) {
+  // changes come in pages of 20, newest first; evOffset is the page shown
+  const PAGE = 20;
+  let evOffset = 0;
+  function renderEvents(pg) {
+    const ev = pg.events || [];
+    const pages = Math.max(1, Math.ceil(pg.total / PAGE));
+    $("#net-pager").hidden = pg.total <= PAGE;
+    $("#net-page").textContent = `page ${Math.floor(pg.offset / PAGE) + 1} of ${pages} · ${pg.total} changes`;
+    $("#net-newer").disabled = pg.offset <= 0;
+    $("#net-older").disabled = pg.offset + PAGE >= pg.total;
     const rows = ev.map((e) => {
       const [txt, cls] = evText[e.kind] || [e.kind, ""];
       const who = isPrivate() ? `host-${e.ip.split(".").pop()}` : e.device;
@@ -185,7 +201,18 @@
     const q = "?network=" + encodeURIComponent(selected);
     try { data = await getJSON("api/net/devices" + q); } catch { return; }
     render();
-    try { renderEvents(await getJSON("api/net/events" + q + "&limit=100")); } catch { /* keep old */ }
+    await loadEvents();
+  }
+
+  async function loadEvents() {
+    const q = `?network=${encodeURIComponent(selected)}&limit=${PAGE}&offset=${evOffset}`;
+    let pg;
+    try { pg = await getJSON("api/net/events" + q); } catch { return; } // keep old
+    if (evOffset > 0 && evOffset >= pg.total) { // old changes expired: back to the last page
+      evOffset = Math.max(0, (Math.ceil(pg.total / PAGE) - 1) * PAGE);
+      return loadEvents();
+    }
+    renderEvents(pg);
   }
 
   // while scanning: poll progress; when done, jump to the scanned network
@@ -195,7 +222,7 @@
     const p = data?.progress;
     if (wasRunning && p && !p.running) {
       await loadNetworks();
-      if (p.network && p.network !== selected) { selected = p.network; renderNetworks(); await load(); }
+      if (p.network && p.network !== selected) { selected = p.network; evOffset = 0; renderNetworks(); await load(); }
     }
     wasRunning = !!p?.running;
   }

@@ -166,16 +166,21 @@ func (m *Module) handleDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) handleEvents(w http.ResponseWriter, r *http.Request) {
-	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	q := r.URL.Query()
+	limit, err := strconv.Atoi(q.Get("limit"))
 	if err != nil || limit <= 0 || limit > 500 {
-		limit = 100
+		limit = 20
 	}
-	ev, err := m.db.events(r.URL.Query().Get("network"), limit)
+	offset, err := strconv.Atoi(q.Get("offset"))
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+	p, err := m.db.eventPage(q.Get("network"), offset, limit)
 	if err != nil {
 		httpErr(w, err)
 		return
 	}
-	writeJSON(w, ev)
+	writeJSON(w, p)
 }
 
 // writeAllowed: CSRF guard for state-changing requests. HTML forms can't set

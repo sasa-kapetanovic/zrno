@@ -35,9 +35,22 @@ func testSaveScanEvents(t *testing.T, db *store.DB) {
 	phone2.IP = "10.9.0.51" // phone back with new IP
 	scan(3000, router2, phone2)
 
-	ev, err := n.events(id, 100)
+	ev, err := n.events(id, 0, 100)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// pages: newest first, no overlap, total counts them all
+	p1, err := n.eventPage(id, 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, _ := n.eventPage(id, 2, 2)
+	if p1.Total != len(ev) || len(p1.Events) != 2 || p1.Events[0] != ev[0] || p1.Events[1] != ev[1] ||
+		len(p2.Events) != min(2, len(ev)-2) || p2.Events[0] != ev[2] {
+		t.Fatalf("pages %+v %+v of %d", p1, p2, len(ev))
+	}
+	if far, _ := n.eventPage(id, 1000, 20); len(far.Events) != 0 || far.Events == nil || far.Total != len(ev) {
+		t.Fatalf("past the end: %+v", far)
 	}
 	got := map[string]int{}
 	for _, e := range ev {
@@ -66,7 +79,7 @@ func testSaveScanEvents(t *testing.T, db *store.DB) {
 
 	// retention: a scan far in the future drops the old scans and their events
 	scan(3000+40*86400, router2, phone2)
-	ev, _ = n.events(id, 100)
+	ev, _ = n.events(id, 0, 100)
 	if len(ev) != 0 {
 		t.Fatalf("old events must be gone, got %d", len(ev))
 	}

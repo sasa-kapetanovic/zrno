@@ -78,3 +78,12 @@ tr.net-off td { opacity: .55; }
 .sp-tile.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .sp-num { font-size: 28px; margin: 4px 0 2px; }
 .sp-num small { font-size: 13px; color: var(--muted); }
+
+/* changes: pages */
+.net-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.net-pager button {
+  background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+  padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.net-pager button:hover:not(:disabled) { border-color: var(--accent); }
+.net-pager button:disabled { opacity: .35; cursor: default; }
