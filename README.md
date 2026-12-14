@@ -198,8 +198,8 @@ privacy mode) and one tab per module. Everything else is a module:
 | `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP, speed) |
 | `drop` | PocketDrop | Files and text between phone and laptop, through the Pi |
 
-Modules are compiled in and switched on/off in the dashboard: menu at the top
-right → **Modules**. The choice is kept in the database, and the dashboard
+Modules are compiled in and switched on/off in the dashboard: **⚙ Settings** at
+the top right → Modules. The choice is kept in the database, and the dashboard
 restarts itself to apply it (~5 s; you stay logged in). A module that is off
 costs nothing: no routes, no background work, no tables; its data (PocketNet's
 history, PocketDrop's files) is kept for when it comes back. Every change is in

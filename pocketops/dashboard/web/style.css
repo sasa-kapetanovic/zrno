@@ -133,6 +133,12 @@ select, .toolbar button {
 .login button:disabled { opacity: .6; cursor: wait; }
 .login-msg { margin: 0; min-height: 1.3em; color: var(--red); font-size: 13.5px; }
 
+/* settings button in the header */
+.settings {
+  background: none; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); cursor: pointer;
+  font-size: 14px; line-height: 1; padding: 3px 8px; height: 24px;
+}
+.settings:hover { color: var(--text); border-color: var(--accent); }
 /* account menu in the header */
 .account { position: relative; }
 .account summary {
@@ -160,7 +166,8 @@ select, .toolbar button {
   padding: 18px; width: min(440px, calc(100vw - 24px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
 }
 .mods::backdrop { background: rgba(0, 0, 0, .55); }
-.mods h2 { margin: 0 0 6px; font-size: 17px; }
+.mods h2 { margin: 0 0 12px; font-size: 17px; }
+.mods h3 { margin: 0 0 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .mods > .desc { margin: 0 0 12px; font-size: 13px; }
 .mods-row {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;

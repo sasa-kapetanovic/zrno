@@ -58,12 +58,7 @@ async function getJSON(url) {
 const XH = { "X-Zrno": "1" };
 async function loadAccount() {
   let s;
-  try { s = await getJSON("api/session"); } catch { // -no-auth: the menu only has Modules
-    $("#account").hidden = false;
-    $("#acc-user").textContent = "Menu";
-    for (const id of ["#acc-info", "#acc-others", "#acc-out"]) $(id).hidden = true;
-    return;
-  }
+  try { s = await getJSON("api/session"); } catch { return; } // -no-auth: no menu
   const others = s.sessions.filter((x) => x.id !== s.current.id).length;
   $("#account").hidden = false;
   $("#acc-user").textContent = privacy ? "Account" : s.current.user; // screenshots: no username
@@ -82,7 +77,7 @@ $("#acc-others").onclick = async () => {
   loadAccount();
 };
 
-// ---------- modules: switch them on / off (core, so it works with any module off) ----------
+// ---------- ⚙ settings: modules on / off (core, so it works with any module off) ----------
 let modStates = [];
 function modsOff() {
   return [...document.querySelectorAll("#mods-list input")].filter((c) => !c.checked).map((c) => c.dataset.id);
@@ -95,7 +90,6 @@ function modsApplicable() {
   return modsOff().sort().join() !== was || pending;
 }
 async function openModules() {
-  $("#account").open = false;
   try { modStates = await getJSON("api/core/modules"); } catch { return; }
   $("#mods-list").innerHTML = modStates.map((m) => {
     const status = !m.allowed ? '<span class="desc">off in the config file (POCKETOPS_MODULES)</span>'
@@ -114,7 +108,7 @@ async function openModules() {
   $("#mods-save").textContent = "Apply and restart";
   $("#mods").showModal();
 }
-$("#acc-mods").onclick = openModules;
+$("#settings").onclick = openModules;
 $("#mods-cancel").onclick = () => $("#mods").close();
 $("#mods-list").onchange = () => { $("#mods-save").disabled = !modsApplicable(); };
 $("#mods-save").onclick = async () => {

@@ -16,11 +16,11 @@
     <span class="host" id="host">…</span>
     <span class="mode" id="mode"></span>
     <button class="privacy" id="privacy" type="button">Privacy</button>
+    <button class="settings" id="settings" type="button" title="Settings" aria-label="Settings">⚙</button>
     <details class="account" id="account" hidden>
       <summary id="acc-user">…</summary>
       <div class="account-menu">
         <p class="desc" id="acc-info"></p>
-        <button type="button" id="acc-mods">Modules…</button>
         <button type="button" id="acc-others">Log out other devices</button>
         <button type="button" id="acc-out">Log out</button>
       </div>
@@ -30,11 +30,12 @@
 </header>
 
 <main>
-  <p class="desc empty" id="empty" hidden>No modules are switched on. Turn them on in the menu at the top right → Modules.</p>
+  <p class="desc empty" id="empty" hidden>No modules are switched on. Turn them on in ⚙ Settings at the top right.</p>
 </main>
 
 <dialog class="mods" id="mods">
-  <h2>Modules</h2>
+  <h2>Settings</h2>
+  <h3>Modules</h3>
   <p class="desc">Switch parts of zrno on or off. The dashboard restarts to apply it (a few seconds).
     A module that is off uses no memory or CPU, and its data is kept for when it comes back.</p>
   <div id="mods-list"></div>
