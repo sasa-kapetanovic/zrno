@@ -80,9 +80,13 @@ tr.net-off td { opacity: .55; }
 .sp-num small { font-size: 13px; color: var(--muted); }
 
 /* changes: pages */
-.net-pager { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.net-pager { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; }
 #net-pages { display: flex; align-items: center; gap: 6px; }
 .net-pager button { min-width: 36px; }
+@media (max-width: 480px) {
+  .net-pager, #net-pages { gap: 4px; }
+  .net-pager button { min-width: 34px; padding: 6px 8px; }
+}
 .net-pager button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); cursor: default; }
 .net-pageinfo { text-align: center; margin: 6px 0 0; }
 .net-pager button {

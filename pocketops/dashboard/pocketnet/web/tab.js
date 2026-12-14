@@ -183,9 +183,12 @@
 
   // pageList(6, 12) → [1, 0, 5, 6, 7, 0, 12]: up to 7 pages all, otherwise
   // first, last and the pages around the current one; 0 = a gap ("…").
-  function pageList(cur, pages) {
-    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1); // all fit
-    const want = new Set([1, pages, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= pages));
+  // narrow (phones): without the neighbours, which ‹ › already reach:
+  // [1, 0, 6, 0, 12].
+  function pageList(cur, pages, narrow = false) {
+    if (pages <= (narrow ? 5 : 7)) return Array.from({ length: pages }, (_, i) => i + 1); // all fit
+    const near = narrow ? [cur] : [cur - 1, cur, cur + 1];
+    const want = new Set([1, pages, ...near].filter((n) => n >= 1 && n <= pages));
     const out = [];
     let prev = 0;
     for (const n of [...want].sort((a, b) => a - b)) {
@@ -207,7 +210,8 @@
     const cur = Math.floor(pg.offset / PAGE) + 1;
     $("#net-page").hidden = pg.total <= PAGE;
     $("#net-page").textContent = `page ${cur} of ${pages} · ${pg.total} changes, newest first`;
-    $("#net-pages").innerHTML = pageList(cur, pages).map((n) => n === 0 ? '<span class="desc">…</span>'
+    const narrow = matchMedia("(max-width: 480px)").matches;
+    $("#net-pages").innerHTML = pageList(cur, pages, narrow).map((n) => n === 0 ? '<span class="desc">…</span>'
       : `<button type="button" data-page="${n}"${n === cur ? ' class="on" aria-current="page"' : ""}>${n}</button>`).join("");
     $("#net-newer").disabled = pg.offset <= 0;
     $("#net-older").disabled = pg.offset + PAGE >= pg.total;
