@@ -34,8 +34,10 @@ body {
 .mode.client { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .mode.ap { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
 .mode.offline { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+/* Privacy · Account · ⚙, together at the right (on a phone: their own line) */
+.head-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .privacy {
-  margin-left: auto; background: none; color: var(--muted); font: inherit; font-size: 12px;
+  background: none; color: var(--muted); font: inherit; font-size: 12px;
   border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; cursor: pointer;
 }
 .privacy:hover { color: var(--text); }
