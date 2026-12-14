@@ -27,10 +27,11 @@
       <h2>Changes <span class="desc" id="net-keep"></span></h2>
       <table id="net-events"></table>
       <div class="net-pager" id="net-pager" hidden>
-        <button type="button" id="net-newer">‹ Newer</button>
-        <span class="desc" id="net-page"></span>
-        <button type="button" id="net-older">Older ›</button>
+        <button type="button" id="net-newer" title="newer changes">‹</button>
+        <span id="net-pages"></span>
+        <button type="button" id="net-older" title="older changes">›</button>
       </div>
+      <p class="desc net-pageinfo" id="net-page"></p>
     </article>
     </div>
     <div id="net-v-tools" hidden></div>`;
@@ -84,6 +85,10 @@
   $("#net-net").onchange = (e) => { selected = e.target.value; evOffset = 0; load(); };
   $("#net-newer").onclick = () => { evOffset = Math.max(0, evOffset - PAGE); loadEvents(); };
   $("#net-older").onclick = () => { evOffset += PAGE; loadEvents(); };
+  $("#net-pages").onclick = (e) => {
+    const n = +e.target.dataset.page;
+    if (n) { evOffset = (n - 1) * PAGE; loadEvents(); }
+  };
 
   async function label(kind, id, current) {
     const v = prompt(kind === "network" ? "Name this network (e.g. Office)" : "Name this device (e.g. Printer)", current || "");
@@ -176,6 +181,22 @@
     if (p.running) timer = setTimeout(poll, 1000);
   }
 
+  // pageList(6, 12) → [1, 0, 5, 6, 7, 0, 12]: up to 7 pages all, otherwise
+  // first, last and the pages around the current one; 0 = a gap ("…").
+  function pageList(cur, pages) {
+    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1); // all fit
+    const want = new Set([1, pages, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= pages));
+    const out = [];
+    let prev = 0;
+    for (const n of [...want].sort((a, b) => a - b)) {
+      if (n - prev === 2) out.push(n - 1); // a gap of one page: show it, not "…"
+      else if (n - prev > 2) out.push(0);
+      out.push(n);
+      prev = n;
+    }
+    return out;
+  }
+
   // changes come in pages of 20, newest first; evOffset is the page shown
   const PAGE = 20;
   let evOffset = 0;
@@ -183,7 +204,11 @@
     const ev = pg.events || [];
     const pages = Math.max(1, Math.ceil(pg.total / PAGE));
     $("#net-pager").hidden = pg.total <= PAGE;
-    $("#net-page").textContent = `page ${Math.floor(pg.offset / PAGE) + 1} of ${pages} · ${pg.total} changes`;
+    const cur = Math.floor(pg.offset / PAGE) + 1;
+    $("#net-page").hidden = pg.total <= PAGE;
+    $("#net-page").textContent = `page ${cur} of ${pages} · ${pg.total} changes, newest first`;
+    $("#net-pages").innerHTML = pageList(cur, pages).map((n) => n === 0 ? '<span class="desc">…</span>'
+      : `<button type="button" data-page="${n}"${n === cur ? ' class="on" aria-current="page"' : ""}>${n}</button>`).join("");
     $("#net-newer").disabled = pg.offset <= 0;
     $("#net-older").disabled = pg.offset + PAGE >= pg.total;
     const rows = ev.map((e) => {
