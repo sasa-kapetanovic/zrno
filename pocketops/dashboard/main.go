@@ -5,7 +5,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"flag"
@@ -16,6 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"pocketops/dashboard/auth"
 	"pocketops/dashboard/box"
 	"pocketops/dashboard/store"
 )
@@ -51,9 +51,12 @@ func main() {
 	} else {
 		log.Printf("database %s (box %s)", *dbPath, db.BoxID)
 	}
-	auth := !*noAuth
-	h := newHandler(config{iface: *iface, db: db, dataDir: filepath.Dir(*dbPath), modules: *mods,
-		auth: auth, user: user, pass: pass})
+	useAuth := !*noAuth
+	h, err := newHandler(config{iface: *iface, db: db, dataDir: filepath.Dir(*dbPath), modules: *mods,
+		auth: useAuth, user: user, pass: pass})
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	srv := &http.Server{
 		Addr:              *addr,
@@ -61,7 +64,7 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		// no WriteTimeout: modules may keep live (SSE) connections open
 	}
-	log.Printf("zrno listening on %s (iface %s, auth %v)", *addr, *iface, auth)
+	log.Printf("zrno listening on %s (iface %s, login %v)", *addr, *iface, useAuth)
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -74,8 +77,8 @@ type config struct {
 	user, pass string
 }
 
-// newHandler builds the whole web app: core routes, modules, UI shell.
-func newHandler(c config) http.Handler {
+// newHandler builds the whole web app: core routes, login, modules, UI shell.
+func newHandler(c config) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/box", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, boxInfo(c.iface))
@@ -86,12 +89,27 @@ func newHandler(c config) http.Handler {
 	})
 	web, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", noCache(http.FileServer(http.FS(web))))
+	mux.Handle("GET /login", noCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, web, "login.html")
+	})))
 
-	var h http.Handler = sameOrigin(mux)
+	h := sameOrigin(mux)
 	if c.auth {
-		h = basicAuth(c.user, c.pass, h)
+		db := c.db
+		if db == nil { // no database file: log in still works, sessions end on restart
+			var err error
+			if db, err = store.OpenSQLite(":memory:"); err != nil {
+				return nil, err
+			}
+		}
+		a, err := auth.New(db, c.user, c.pass)
+		if err != nil {
+			return nil, err
+		}
+		a.Register(mux)
+		h = a.Require(h)
 	}
-	return securityHeaders(h)
+	return securityHeaders(h), nil
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -119,20 +137,6 @@ func sameOrigin(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
 			(r.Header.Get("X-Zrno") != "1" || r.Header.Get("Sec-Fetch-Site") == "cross-site") {
 			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func basicAuth(user, pass string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, p, ok := r.BasicAuth()
-		if !ok ||
-			subtle.ConstantTimeCompare([]byte(u), []byte(user)) != 1 ||
-			subtle.ConstantTimeCompare([]byte(p), []byte(pass)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="PocketOps", charset="UTF-8"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r)

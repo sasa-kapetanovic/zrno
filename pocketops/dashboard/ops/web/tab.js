@@ -48,11 +48,26 @@
         <article class="card"><h2>Connection</h2><dl id="netinfo"></dl></article>
         <article class="card"><h2>Wi-Fi fallback</h2><dl id="fallback"></dl></article>
       </div>
-      <article class="card"><h2>Saved networks</h2><table id="saved"></table></article>
+      <article class="card"><h2>Saved networks</h2><table id="saved"></table>
+        <p class="ops-msg desc" id="wifi-msg"></p>
+        <details class="ops-add" id="wifi-add">
+          <summary>Add a network</summary>
+          <form id="wifi-form" autocomplete="off">
+            <label>Network name <input id="wifi-ssid" maxlength="32" spellcheck="false" autocapitalize="off" required></label>
+            <label>Password <input id="wifi-pass" type="password" maxlength="64" autocomplete="new-password"
+              placeholder="empty for an open network"></label>
+            <label>Priority <input id="wifi-prio" type="number" min="0" max="100" value="10"></label>
+            <label class="ops-chk"><input type="checkbox" id="wifi-hidden"> hidden network</label>
+            <button type="submit">Save network</button>
+          </form>
+          <p class="desc">Higher priority wins when several saved networks are in range. The Pi switches by
+            itself: from its own access point within a minute, otherwise when the current network goes away.</p>
+        </details>
+      </article>
     </div>
 
     <div id="ops-v-services" hidden>
-      <article class="card"><h2>Services</h2><table id="svc"></table></article>
+      <article class="card"><h2>Services</h2><table id="svc"></table><p class="ops-msg desc" id="svc-msg"></p></article>
     </div>
 
     <div id="ops-v-logs" hidden>
@@ -223,9 +238,50 @@
       <tr><td>${s.name === "pocketops-ap" ? 'PocketOps <span class="desc">(own access point, fallback)</span>' : esc(ssid(s.name))}</td>
         <td class="mono">${esc(s.priority)}</td>
         <td>${s.name === "pocketops-ap" ? "fallback" : s.autoconnect ? "auto" : "manual"}</td>
-        <td>${s.active ? '<span class="badge ok">connected</span>' : ""}</td></tr>`).join("");
+        <td>${s.active ? '<span class="badge ok">connected</span>'
+          : s.name === "pocketops-ap" ? "" : `<button type="button" class="ops-btn" data-forget="${esc(s.name)}">Forget</button>`}</td></tr>`).join("");
     $("#saved").innerHTML = `<tr><th>Name</th><th>Priority</th><th>Connect</th><th></th></tr>${rows}`;
   }
+
+  // ---------- actions ----------
+  const XH = { "X-Zrno": "1" };
+  async function act(url, opts, msgEl) {
+    msgEl.className = "ops-msg desc";
+    msgEl.textContent = "…";
+    let r;
+    try { r = await fetch(url, { ...opts, headers: { ...XH, ...(opts.headers || {}) } }); }
+    catch { msgEl.textContent = "can't reach the Pi"; msgEl.className = "ops-msg bad-text"; return false; }
+    if (r.ok) { msgEl.textContent = ""; return true; }
+    msgEl.textContent = (await r.text()).trim() || `failed (${r.status})`;
+    msgEl.className = "ops-msg bad-text";
+    return false;
+  }
+
+  $("#saved").onclick = async (e) => {
+    const name = e.target.dataset.forget;
+    if (!name || !confirm(`Forget the Wi-Fi network "${ssid(name)}"? The Pi won't connect to it any more.`)) return;
+    if (await act("api/ops/wifi/" + encodeURIComponent(name), { method: "DELETE" }, $("#wifi-msg"))) loadNetwork();
+  };
+  $("#wifi-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {
+      ssid: $("#wifi-ssid").value.trim(), password: $("#wifi-pass").value,
+      priority: +$("#wifi-prio").value || 0, hidden: $("#wifi-hidden").checked,
+    };
+    const ok = await act("api/ops/wifi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, $("#wifi-msg"));
+    if (!ok) return;
+    $("#wifi-form").reset();
+    $("#wifi-add").open = false;
+    $("#wifi-msg").className = "ops-msg ok-text";
+    $("#wifi-msg").textContent = `saved "${ssid(body.ssid)}"`;
+    loadNetwork();
+  };
+
+  const restartWarn = {
+    "pocketops-dashboard.service": "The dashboard restarts; this page reconnects in a few seconds.",
+    "NetworkManager.service": "Wi-Fi drops for a few seconds, and this page with it. If no network comes back, the Pi starts its own access point.",
+    "pocketops-wifi.service": "The Wi-Fi fallback checks the networks again; the connection may switch.",
+  };
 
   // ---------- services ----------
   async function loadServices() {
@@ -237,10 +293,23 @@
       return `<tr><td>${esc(name)}<div class="desc">${esc(s.description)}</div></td>
         <td><span class="badge ${cls}">${esc(s.active)} (${esc(s.sub)})</span></td>
         <td class="mono">${s.memoryBytes ? bytes(s.memoryBytes) : "—"}</td>
-        <td class="desc mono hide-sm">${esc(s.since || "")}</td></tr>`;
+        <td class="desc mono hide-sm">${esc(s.since || "")}</td>
+        <td><button type="button" class="ops-btn" data-restart="${esc(s.unit)}">Restart</button></td></tr>`;
     }).join("");
-    $("#svc").innerHTML = `<tr><th>Service</th><th>Status</th><th>Memory</th><th class="hide-sm">Since</th></tr>${rows}`;
+    $("#svc").innerHTML = `<tr><th>Service</th><th>Status</th><th>Memory</th><th class="hide-sm">Since</th><th></th></tr>${rows}`;
   }
+  $("#svc").onclick = async (e) => {
+    const unit = e.target.dataset.restart;
+    if (!unit) return;
+    const name = unit.replace(/\.service$/, "");
+    if (!confirm(`Restart ${name}?${restartWarn[unit] ? "\n\n" + restartWarn[unit] : ""}`)) return;
+    e.target.disabled = true;
+    if (await act(`api/ops/services/${encodeURIComponent(unit)}/restart`, { method: "POST" }, $("#svc-msg"))) {
+      $("#svc-msg").className = "ops-msg ok-text";
+      $("#svc-msg").textContent = `${name} restarted`;
+    }
+    setTimeout(loadServices, 1500);
+  };
 
   // ---------- logs ----------
   let unitsLoaded = false;

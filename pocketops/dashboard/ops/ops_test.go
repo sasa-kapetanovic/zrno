@@ -2,7 +2,10 @@ package ops
 
 import (
 	"context"
+	"os"
 	"reflect"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +37,29 @@ func TestLogsGuard(t *testing.T) {
 func TestHistoryEmptyIsArray(t *testing.T) {
 	if h := NewCollector("lo", 4).History(); h == nil || len(h) != 0 {
 		t.Fatalf("%#v", h)
+	}
+}
+
+// The polkit rule must allow restarting exactly the units the dashboard
+// offers: a unit missing there fails on the Pi, an extra one is a hole.
+func TestPolkitRuleMatchesUnits(t *testing.T) {
+	b, err := os.ReadFile("../../polkit/50-zrno.rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := string(b)
+	i, j := strings.Index(rule, "var units = ["), strings.Index(rule, "];")
+	var inRule []string
+	for _, f := range strings.Split(rule[i+len("var units = ["):j], ",") {
+		inRule = append(inRule, strings.Trim(strings.TrimSpace(f), `"`))
+	}
+	sort.Strings(inRule)
+	want := append([]string(nil), watchedUnits...)
+	sort.Strings(want)
+	if !reflect.DeepEqual(inRule, want) {
+		t.Fatalf("polkit units %v\nwatched units %v", inRule, want)
+	}
+	if !restartable("ssh.service") || restartable("sshd.service; reboot") || restartable("systemd-logind.service") {
+		t.Fatal("restartable must be exactly the watched units")
 	}
 }

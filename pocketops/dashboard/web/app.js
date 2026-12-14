@@ -43,11 +43,42 @@ function setDL(el, rows) {
     .join("");
 }
 
+// toLogin: the session ended (logged out elsewhere, expired): back to the
+// login page, keeping the current view in the #fragment.
+function toLogin() { location.replace("login" + location.hash); }
+
 async function getJSON(url) {
   const r = await fetch(url, { cache: "no-store" });
+  if (r.status === 401) toLogin();
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
+
+// ---------- account menu ----------
+const XH = { "X-Zrno": "1" };
+async function loadAccount() {
+  let s;
+  try { s = await getJSON("api/session"); } catch { return; } // -no-auth: no menu
+  const others = s.sessions.filter((x) => x.id !== s.current.id).length;
+  $("#account").hidden = false;
+  $("#acc-user").textContent = privacy ? "Account" : s.current.user; // screenshots: no username
+  $("#acc-info").textContent = s.current.basic ? "logged in with a password header (script)"
+    : others ? `also logged in on ${others} other device${others > 1 ? "s" : ""}` : "not logged in anywhere else";
+  $("#acc-others").disabled = !others;
+}
+$("#acc-out").onclick = async () => {
+  await fetch("api/logout", { method: "POST", headers: XH });
+  toLogin();
+};
+$("#acc-others").onclick = async () => {
+  if (!confirm("Log out every other phone and computer?")) return;
+  await fetch("api/logout?others=1", { method: "POST", headers: XH });
+  $("#account").open = false;
+  loadAccount();
+};
+document.addEventListener("click", (e) => { // close the menu when clicking elsewhere
+  if (!e.target.closest("#account")) $("#account").open = false;
+});
 
 // ---------- header: which box, how it is connected ----------
 let lastAlive = 0;
@@ -142,6 +173,7 @@ function setPrivacy(on) {
   b.textContent = on ? "Privacy on" : "Privacy";
   b.title = on ? "Wi-Fi names, IPs and MACs are masked" : "Mask Wi-Fi names, IPs and MACs (for screenshots)";
   loadBox();
+  if (!$("#account").hidden) loadAccount();
   privacyHooks.forEach((f) => f());
 }
 $("#privacy").onclick = () => setPrivacy(!privacy);
@@ -153,6 +185,7 @@ window.addEventListener("hashchange", route);
 (async () => {
   setPrivacy(privacy);
   await loadBox(); // Wi-Fi aliases first, so modules mask names the same way
+  loadAccount();
   await loadModules();
   route();
 })();

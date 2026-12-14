@@ -2,6 +2,7 @@
 # Run ON THE PI as root (normally via `make deploy` from the laptop).
 # Expects the files in the current directory:
 #   pocketops-dashboard  pocketops-dashboard.service  wifi-fallback.sh
+#   50-zrno.rules (polkit: the few actions the dashboard may take)
 # First install also needs DASH_PSK (dashboard login password).
 set -euo pipefail
 export PATH=$PATH:/usr/sbin:/sbin
@@ -22,6 +23,8 @@ fi
 install -m 755 pocketops-dashboard /usr/local/bin/pocketops-dashboard
 install -m 644 pocketops-dashboard.service /etc/systemd/system/
 install -m 755 wifi-fallback.sh /usr/local/sbin/pocketops-wifi
+install -d /etc/polkit-1/rules.d
+install -m 644 -o root -g root 50-zrno.rules /etc/polkit-1/rules.d/50-zrno.rules # polkit reloads rules by itself
 
 systemctl daemon-reload
 systemctl enable --quiet pocketops-dashboard

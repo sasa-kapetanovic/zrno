@@ -3,7 +3,8 @@
 // Overview: live CPU, memory, temperature and Wi-Fi traffic (sampled every
 // 2 s, 30 min kept in memory, streamed over SSE), system facts and power
 // health. Network: Wi-Fi connection, fallback state and saved networks.
-// Services and Logs: a fixed list of units, read-only.
+// Services and Logs: a fixed list of units. Actions (actions.go): restart
+// one of those units, add or forget a saved Wi-Fi network.
 package ops
 
 import (
@@ -49,6 +50,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ops/services", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, services())
 	})
+	mux.HandleFunc("POST /api/ops/services/{unit}/restart", m.handleRestart)
+	mux.HandleFunc("POST /api/ops/wifi", m.handleAddWiFi)
+	mux.HandleFunc("DELETE /api/ops/wifi/{name}", m.handleForgetWiFi)
 	mux.HandleFunc("GET /api/ops/logs", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		lines, err := logs(r.Context(), q.Get("unit"), q.Get("prio"), q.Get("n"))

@@ -1,0 +1,28 @@
+// zrno dashboard: what its unprivileged user "pocketops" may do, and
+// nothing more. Installed to /etc/polkit-1/rules.d/ by install-dashboard.sh.
+//
+// 1. restart (only restart: not stop, start, enable or mask) these units,
+//    the same list the dashboard shows (ops/system.go watchedUnits)
+// 2. add and delete saved NetworkManager connections (the dashboard adds
+//    and forgets Wi-Fi networks; it never touches the Pi's own AP or the
+//    network it is on)
+polkit.addRule(function (action, subject) {
+  if (subject.user !== "pocketops") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  if (action.id === "org.freedesktop.systemd1.manage-units") {
+    var units = [
+      "pocketops-dashboard.service", "pocketops-wifi.service",
+      "NetworkManager.service", "ssh.service", "avahi-daemon.service",
+      "bluetooth.service", "cron.service", "systemd-timesyncd.service"
+    ];
+    if (action.lookup("verb") === "restart" && units.indexOf(action.lookup("unit")) >= 0) {
+      return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+  }
+  if (action.id === "org.freedesktop.NetworkManager.settings.modify.system") {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

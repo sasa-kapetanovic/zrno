@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>zrno · log in</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+<main>
+  <form class="card login" id="login" autocomplete="on">
+    <h1>zrno</h1>
+    <label>Username <input name="username" id="user" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+    <label>Password <input name="password" id="pass" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="go">Log in</button>
+    <p class="login-msg" id="msg" role="alert"></p>
+  </form>
+</main>
+<script src="login.js"></script>
+</body>
+</html>
