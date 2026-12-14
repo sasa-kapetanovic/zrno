@@ -71,3 +71,10 @@ tr.net-off td { opacity: .55; }
 .tl-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 12px 0 0; }
 .tl-kv dt { color: var(--muted); font-size: 13px; }
 .tl-kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* speed test */
+.sp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sp-tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: border-color .3s; }
+.sp-tile.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.sp-num { font-size: 28px; margin: 4px 0 2px; }
+.sp-num small { font-size: 13px; color: var(--muted); }

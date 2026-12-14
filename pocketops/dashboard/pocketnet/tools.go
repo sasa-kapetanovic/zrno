@@ -31,7 +31,7 @@ const toolTimeout = 2 * time.Minute
 
 // ToolJob is the running (or last) tool run; the UI polls it.
 type ToolJob struct {
-	Tool     string       `json:"tool"` // ping | trace | dns | http
+	Tool     string       `json:"tool"` // ping | trace | dns | http | speed
 	Target   string       `json:"target"`
 	Addr     string       `json:"addr,omitempty"` // resolved IPv4 for ping / trace
 	Running  bool         `json:"running"`
@@ -42,6 +42,7 @@ type ToolJob struct {
 	Trace    *TraceResult `json:"trace,omitempty"`
 	DNS      *DNSResult   `json:"dns,omitempty"`
 	HTTP     *HTTPResult  `json:"http,omitempty"`
+	Speed    *SpeedResult `json:"speed,omitempty"`
 }
 
 type toolReq struct {
@@ -71,6 +72,8 @@ func (r *toolReq) validate() error {
 		if r.Target == "" || len(r.Target) > 2048 {
 			return errors.New("target must be a URL")
 		}
+	case "speed":
+		r.Target = strings.TrimPrefix(speedBase, "https://") // fixed server: nothing to type
 	default:
 		return errors.New("unknown tool")
 	}
@@ -167,6 +170,8 @@ func (t *tools) run(ctx context.Context, req toolReq) {
 		err = t.dns(ctx, req.Target, req.Type, req.Server)
 	case "http":
 		err = t.http(ctx, req.Target)
+	case "speed":
+		err = t.speed(ctx)
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		err = errors.New("stopped")
