@@ -268,6 +268,7 @@
   };
 
   // ---- views: Devices | Tools ----
+  const VIEWS = ["devices", "tools"];
   let current = sessionStorage.getItem("net-view") || "devices", toolsReady = null;
   function loadTools() {
     toolsReady ??= new Promise((ok, fail) => {
@@ -280,8 +281,10 @@
     return toolsReady;
   }
   async function view(v) {
+    if (!VIEWS.includes(v)) v = "devices";
     current = v;
     sessionStorage.setItem("net-view", v);
+    window.zrno.setHash("net", v); // the address shows the view: #net/tools can be bookmarked
     sec.querySelectorAll("#net-views button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
     $("#net-v-devices").hidden = v !== "devices";
     $("#net-v-tools").hidden = v !== "tools";
@@ -289,8 +292,9 @@
   }
   $("#net-views").onclick = (e) => { if (e.target.dataset.view) view(e.target.dataset.view); };
 
-  async function open() {
-    await view(current);
+  // v: the view from the address (#net/tools), "" = the last one used here
+  async function open(v) {
+    await view(v || current);
     await loadNetworks();
     await poll();
   }
