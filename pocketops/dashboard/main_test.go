@@ -41,10 +41,23 @@ func TestCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: "all", auth: true, user: "u", pass: "p"})
+	h, err := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: "all", auth: true, user: "u", pass: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if w := get(t, h, "/api/box", false); w.Code != 401 || w.Header().Get("Content-Security-Policy") == "" {
+	if w := get(t, h, "/api/box", false); w.Code != 401 || w.Header().Get("Content-Security-Policy") == "" ||
+		w.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("no login: %d, headers %v", w.Code, w.Header())
+	}
+	// the login page and what it needs load without logging in; the app doesn't
+	for p, want := range map[string]int{"/login": 200, "/login.js": 200, "/style.css": 200, "/": 303, "/app.js": 303} {
+		if w := get(t, h, p, false); w.Code != want {
+			t.Errorf("%s without login: %d, want %d", p, w.Code, want)
+		}
+	}
+	if w := get(t, h, "/login", false); !strings.Contains(w.Body.String(), `<form class="card login"`) {
+		t.Error("/login is not the login page")
 	}
 	for _, p := range []string{"/", "/app.js", "/api/box"} {
 		if w := get(t, h, p, true); w.Code != 200 {
@@ -108,7 +121,10 @@ func TestModulesSwitch(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		h := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: c.mods})
+		h, err := newHandler(config{iface: "lo", db: db, dataDir: t.TempDir(), modules: c.mods})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if ids := moduleIDs(t, h); len(ids) != c.want {
 			t.Errorf("modules=%s db=%v: %v", c.mods, c.db, ids)
 		}
@@ -118,5 +134,34 @@ func TestModulesSwitch(t *testing.T) {
 		if db != nil {
 			db.Close()
 		}
+	}
+}
+
+// Without a database file, login still works (sessions in memory).
+func TestLoginWithoutDatabase(t *testing.T) {
+	h, err := newHandler(config{iface: "lo", modules: "none", auth: true, user: "u", pass: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"user":"u","password":"p"}`))
+	r.Header.Set("X-Zrno", "1")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 200 || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("login: %d", w.Code)
+	}
+	r = httptest.NewRequest("GET", "/api/box", nil)
+	r.AddCookie(w.Result().Cookies()[0])
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("with session: %d", w.Code)
+	}
+	// login itself needs the dashboard's header: no logging in from another site
+	r = httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"user":"u","password":"p"}`))
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatalf("login without X-Zrno: %d", w.Code)
 	}
 }

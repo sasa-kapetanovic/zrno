@@ -74,7 +74,7 @@ power on ──► look for known Wi-Fi (90 s)
 | Frontend | plain HTML/CSS/JS embedded with `go:embed`, no CDN — works on the AP with no internet |
 | Live data | Server-Sent Events every 2 s, 30 min history in a RAM ring buffer |
 | System data | `/proc`, `/sys`, and NetworkManager + systemd over **D-Bus** (no `nmcli`/`systemctl` spawning) |
-| Security | HTTP basic auth, read-only, runs as unprivileged `pocketops` user with systemd hardening |
+| Security | login page with sessions (see below), writes only from the dashboard itself, runs as unprivileged `pocketops` user with systemd hardening |
 | Extras | privacy mode for screenshots, responsive / phone-friendly, dark |
 
 Measured on a Pi Zero W (1 GHz ARMv6, 427 MiB usable RAM):
@@ -261,7 +261,26 @@ make deploy PI=<ssh-host> DASH_PSK='<dashboard-password>'   # first time
 make deploy PI=<ssh-host>                                    # updates
 ```
 
-Open `http://<hostname>.local:8080` (or `http://10.42.0.1:8080` when on the AP).
+Open `http://<hostname>.local:8080` (or `http://10.42.0.1:8080` when on the AP)
+and log in with `POCKETOPS_USER` / `POCKETOPS_PASSWORD` from
+`/etc/pocketops/dashboard.env` (the password is the `DASH_PSK` you deployed with).
+
+### Login
+
+- **Sessions, not the browser popup** — the login page sets a random 32-byte
+  token in an HttpOnly, SameSite=Lax cookie. The database keeps only its
+  SHA-256, so a copy of `zrno.db` can't be used to log in. Sessions survive
+  restarts, end after 30 days unused (180 days at most), and "last used" is
+  written at most once an hour to spare the SD card.
+- **Account menu** (top right): log out, or log out every other device.
+- **Guessing is slow** — 5 wrong passwords lock that address for 1 minute,
+  doubling up to 15; more than 30 misses a minute from anywhere pause all
+  password checks for a minute. Logged-in sessions are never affected.
+  Every login, logout and wrong password is in the service's journal.
+- **Scripts** — `curl -u <user> …` (Basic auth) still works; the server just
+  never asks for it, so browsers don't show their popup.
+- Changing the password: edit `/etc/pocketops/dashboard.env` and restart the
+  service. Existing sessions stay logged in; use "log out other devices".
 
 ## Contributing / committing
 
@@ -319,8 +338,8 @@ zrno
        *(scans: only the network the Pi is on; tools: one target per run)*
 5. [x] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
        upload limits, its own folder, writes guarded by the core
-6. [ ] **Login and actions** — proper login (sessions, log out) instead of one
-       browser password, then actions: add Wi-Fi networks, restart services
+6. [ ] **Login and actions** — [x] proper login (sessions, log out, lockout);
+       [ ] actions: add Wi-Fi networks, restart services
 7. [ ] **PocketSensors** — Bluetooth LE sensors first (built-in radio, no wiring),
        wired sensors later
 8. [ ] **PocketRunner** — UI over systemd timers: what ran, when, with what result
