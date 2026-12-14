@@ -24,13 +24,7 @@ func restartUnit(unit string) error {
 	if !restartable(unit) {
 		return errors.New("not a service the dashboard may restart")
 	}
-	c, err := box.Bus()
-	if err != nil {
-		return err
-	}
-	var job string
-	err = c.Object(sdDest, sdPath).Call(sdDest+".Manager.RestartUnit", 0, unit, "replace").Store(&job)
-	return box.DBusErr(err)
+	return box.RestartUnit(unit)
 }
 
 // who: "kapa from 192.0.2.10", for the journal.

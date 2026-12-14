@@ -198,10 +198,15 @@ privacy mode) and one tab per module. Everything else is a module:
 | `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP, speed) |
 | `drop` | PocketDrop | Files and text between phone and laptop, through the Pi |
 
-Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
-(in `/etc/pocketops/dashboard.env`) or `-modules`: `all` (default), `none`,
-or a list like `ops,drop`. A module that is off costs nothing: no routes, no
-background work, no tables. Each one implements a small Go interface
+Modules are compiled in and switched on/off in the dashboard: **⚙ Settings** at
+the top right → Modules. The choice is kept in the database, and the dashboard
+restarts itself to apply it (~5 s; you stay logged in). A module that is off
+costs nothing: no routes, no background work, no tables; its data (PocketNet's
+history, PocketDrop's files) is kept for when it comes back. Every change is in
+the action log. `POCKETOPS_MODULES` (in `/etc/pocketops/dashboard.env`) or
+`-modules` sets which modules may run at all: `all` (default), `none`, or a
+list like `ops,drop`; a module left out there shows as "off in the config file"
+and can't be switched on from the dashboard. Each one implements a small Go interface
 (`modules.go`: id, title, routes under `/api/<id>/`, embedded UI files served
 at `/m/<id>/`), and its `tab.js` fills its tab and registers with the core UI
 through `window.zrno` (shared helpers: privacy masking, formatting, fetch).
