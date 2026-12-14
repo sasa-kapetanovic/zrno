@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"pocketops/dashboard/store"
 )
@@ -172,5 +173,87 @@ func TestLoginWithoutDatabase(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != 403 {
 		t.Fatalf("login without X-Zrno: %d", w.Code)
+	}
+}
+
+// Switching modules off in the dashboard: saved in the database, applied
+// at the next start (the restart the dashboard asks systemd for).
+func TestModuleSwitch(t *testing.T) {
+	db, err := store.OpenSQLite(filepath.Join(t.TempDir(), "zrno.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	restarted := make(chan bool, 1)
+	c := config{iface: "lo", db: db, dataDir: t.TempDir(), modules: "ops,drop",
+		restart: func() error { restarted <- true; return nil }}
+	h, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := func(h http.Handler) map[string]ModuleState {
+		var list []ModuleState
+		if err := json.Unmarshal(get(t, h, "/api/core/modules", false).Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]ModuleState{}
+		for _, s := range list {
+			m[s.ID] = s
+		}
+		return m
+	}
+	s := states(h)
+	if len(s) != 3 || !s["ops"].Running || !s["drop"].Running || s["net"].Allowed || s["net"].Running || !s["net"].On || !s["ops"].Settable {
+		t.Fatalf("start: %+v", s)
+	}
+	put := func(body string, hdr bool) int {
+		r := httptest.NewRequest("PUT", "/api/core/modules", strings.NewReader(body))
+		if hdr {
+			r.Header.Set("X-Zrno", "1")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := put(`{"off":["drop"]}`, false); code != http.StatusForbidden {
+		t.Fatalf("without X-Zrno: %d", code)
+	}
+	if code := put(`{"off":["nope"]}`, true); code != http.StatusBadRequest {
+		t.Fatalf("unknown module: %d", code)
+	}
+	if code := put(`{"off":["drop","drop"]}`, true); code != 200 {
+		t.Fatalf("switch off: %d", code)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no restart asked")
+	}
+	if s = states(h); s["drop"].On || !s["drop"].Running { // saved, not applied yet
+		t.Fatalf("before restart: %+v", s["drop"])
+	}
+
+	h2, err := newHandler(c) // "after the restart"
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := moduleIDs(t, h2); strings.Join(ids, ",") != "ops" {
+		t.Fatalf("after restart: %v", ids)
+	}
+	if w := get(t, h2, "/api/drop/files", false); w.Code != 404 && w.Code != 405 {
+		t.Fatalf("drop API must be gone: %d", w.Code)
+	}
+	if s = states(h2); s["drop"].On || s["drop"].Running {
+		t.Fatalf("after restart: %+v", s["drop"])
+	}
+
+	// without a database the choice can't be kept
+	h3, _ := newHandler(config{iface: "lo", modules: "ops"})
+	r := httptest.NewRequest("PUT", "/api/core/modules", strings.NewReader(`{"off":[]}`))
+	r.Header.Set("X-Zrno", "1")
+	w := httptest.NewRecorder()
+	h3.ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no db: %d", w.Code)
 	}
 }

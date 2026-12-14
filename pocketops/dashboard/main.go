@@ -35,7 +35,7 @@ func main() {
 	iface := flag.String("iface", envOr("POCKETOPS_IFACE", "wlan0"), "Wi-Fi interface")
 	noAuth := flag.Bool("no-auth", false, "disable login (local testing only)")
 	dbPath := flag.String("db", envOr("POCKETOPS_DB", "/var/lib/zrno/zrno.db"), "zrno database (SQLite file)")
-	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules to enable: "all", "none" or a list like "ops,net"`)
+	mods := flag.String("modules", envOr("POCKETOPS_MODULES", "all"), `modules that may run: "all", "none" or a list like "ops,net" (each can still be switched off in the dashboard)`)
 	flag.Parse()
 
 	user := envOr("POCKETOPS_USER", "kapa")
@@ -53,7 +53,8 @@ func main() {
 	}
 	useAuth := !*noAuth
 	h, err := newHandler(config{iface: *iface, db: db, dataDir: filepath.Dir(*dbPath), modules: *mods,
-		auth: useAuth, user: user, pass: pass})
+		restart: func() error { return box.RestartUnit(box.DashboardUnit) },
+		auth:    useAuth, user: user, pass: pass})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -70,9 +71,10 @@ func main() {
 
 type config struct {
 	iface      string
-	db         *store.DB // nil: modules that need it stay off
-	dataDir    string    // where modules keep files (next to the database)
-	modules    string    // "all", "none" or a list like "ops,net"
+	db         *store.DB    // nil: modules that need it stay off
+	dataDir    string       // where modules keep files (next to the database)
+	modules    string       // which may run: "all", "none" or a list like "ops,net"
+	restart    func() error // restarts the dashboard (nil: can't, e.g. tests)
 	auth       bool
 	user, pass string
 }
@@ -83,10 +85,11 @@ func newHandler(c config) (http.Handler, error) {
 	mux.HandleFunc("GET /api/box", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, boxInfo(c.iface))
 	})
-	modules := mountModules(mux, c)
+	modules, states := mountModules(mux, c)
 	mux.HandleFunc("GET /api/modules", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, modules)
 	})
+	registerModuleSwitch(mux, c, states)
 	web, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", noCache(http.FileServer(http.FS(web))))
 	mux.Handle("GET /login", noCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

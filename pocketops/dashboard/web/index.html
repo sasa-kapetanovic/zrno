@@ -20,6 +20,7 @@
       <summary id="acc-user">…</summary>
       <div class="account-menu">
         <p class="desc" id="acc-info"></p>
+        <button type="button" id="acc-mods">Modules…</button>
         <button type="button" id="acc-others">Log out other devices</button>
         <button type="button" id="acc-out">Log out</button>
       </div>
@@ -29,8 +30,20 @@
 </header>
 
 <main>
-  <p class="desc empty" id="empty" hidden>No modules are switched on (<code>POCKETOPS_MODULES</code>).</p>
+  <p class="desc empty" id="empty" hidden>No modules are switched on. Turn them on in the menu at the top right → Modules.</p>
 </main>
+
+<dialog class="mods" id="mods">
+  <h2>Modules</h2>
+  <p class="desc">Switch parts of zrno on or off. The dashboard restarts to apply it (a few seconds).
+    A module that is off uses no memory or CPU, and its data is kept for when it comes back.</p>
+  <div id="mods-list"></div>
+  <p class="mods-msg desc" id="mods-msg"></p>
+  <div class="mods-btns">
+    <button type="button" id="mods-cancel">Cancel</button>
+    <button type="button" id="mods-save" disabled>Apply and restart</button>
+  </div>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

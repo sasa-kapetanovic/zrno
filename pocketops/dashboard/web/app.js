@@ -58,7 +58,12 @@ async function getJSON(url) {
 const XH = { "X-Zrno": "1" };
 async function loadAccount() {
   let s;
-  try { s = await getJSON("api/session"); } catch { return; } // -no-auth: no menu
+  try { s = await getJSON("api/session"); } catch { // -no-auth: the menu only has Modules
+    $("#account").hidden = false;
+    $("#acc-user").textContent = "Menu";
+    for (const id of ["#acc-info", "#acc-others", "#acc-out"]) $(id).hidden = true;
+    return;
+  }
   const others = s.sessions.filter((x) => x.id !== s.current.id).length;
   $("#account").hidden = false;
   $("#acc-user").textContent = privacy ? "Account" : s.current.user; // screenshots: no username
@@ -76,6 +81,76 @@ $("#acc-others").onclick = async () => {
   $("#account").open = false;
   loadAccount();
 };
+
+// ---------- modules: switch them on / off (core, so it works with any module off) ----------
+let modStates = [];
+function modsOff() {
+  return [...document.querySelectorAll("#mods-list input")].filter((c) => !c.checked).map((c) => c.dataset.id);
+}
+// Apply is possible when a switch moved, or when a choice was saved but
+// not applied yet (the restart failed)
+function modsApplicable() {
+  const was = modStates.filter((m) => !m.on).map((m) => m.id).sort().join();
+  const pending = modStates.some((m) => m.allowed && !m.error && m.running !== m.on);
+  return modsOff().sort().join() !== was || pending;
+}
+async function openModules() {
+  $("#account").open = false;
+  try { modStates = await getJSON("api/core/modules"); } catch { return; }
+  $("#mods-list").innerHTML = modStates.map((m) => {
+    const status = !m.allowed ? '<span class="desc">off in the config file (POCKETOPS_MODULES)</span>'
+      : m.error ? `<span class="bad-text">didn't start: ${esc(m.error)}</span>`
+      : m.running ? (m.on ? '<span class="ok-text">running</span>' : '<span class="warn-text">running, off after restart</span>')
+      : m.on ? '<span class="warn-text">on after restart</span>' : '<span class="desc">off</span>';
+    return `<label class="mods-row${m.allowed ? "" : " locked"}">
+      <span><b>${esc(m.title)}</b><span class="desc mods-about">${esc(m.about)}</span>${status}</span>
+      <input type="checkbox" class="switch" data-id="${esc(m.id)}"${m.on ? " checked" : ""}${m.allowed && m.settable ? "" : " disabled"}>
+    </label>`;
+  }).join("");
+  const settable = modStates.some((m) => m.settable);
+  $("#mods-msg").className = "mods-msg desc";
+  $("#mods-msg").textContent = settable ? "" : "No database on this box: switch modules with POCKETOPS_MODULES instead.";
+  $("#mods-save").disabled = !modsApplicable();
+  $("#mods-save").textContent = "Apply and restart";
+  $("#mods").showModal();
+}
+$("#acc-mods").onclick = openModules;
+$("#mods-cancel").onclick = () => $("#mods").close();
+$("#mods-list").onchange = () => { $("#mods-save").disabled = !modsApplicable(); };
+$("#mods-save").onclick = async () => {
+  const off = modsOff();
+  const was = modStates.filter((m) => m.running).map((m) => m.title);
+  const now = modStates.filter((m) => m.allowed && !off.includes(m.id)).map((m) => m.title);
+  const goingOff = was.filter((t) => !now.includes(t));
+  if (goingOff.length && !confirm(`Turn off ${goingOff.join(", ")}? Its tab goes away until you turn it on again; its data is kept.`)) return;
+  $("#mods-save").disabled = true;
+  $("#mods-save").textContent = "Restarting…";
+  const r = await fetch("api/core/modules", { method: "PUT", headers: { ...XH, "Content-Type": "application/json" }, body: JSON.stringify({ off }) })
+    .catch(() => null);
+  if (!r || !r.ok) {
+    $("#mods-msg").className = "mods-msg bad-text";
+    $("#mods-msg").textContent = r ? (await r.text()).trim() : "can't reach the Pi";
+    $("#mods-save").disabled = false;
+    $("#mods-save").textContent = "Apply and restart";
+    return;
+  }
+  const res = await r.json();
+  if (!res.restarting) { $("#mods-msg").textContent = res.note; return; }
+  $("#mods-msg").textContent = "The dashboard is restarting…";
+  // wait until the new set of modules runs, then load the page again
+  const want = modStates.filter((m) => m.allowed && !off.includes(m.id)).map((m) => m.id).join();
+  const until = Date.now() + 30000;
+  await new Promise((ok) => setTimeout(ok, 1500));
+  while (Date.now() < until) {
+    try {
+      const mods = await getJSON("api/modules");
+      if (mods.map((m) => m.id).join() === want) break;
+    } catch { /* restarting */ }
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  location.reload();
+};
+
 document.addEventListener("click", (e) => { // close the menu when clicking elsewhere
   if (!e.target.closest("#account")) $("#account").open = false;
 });
