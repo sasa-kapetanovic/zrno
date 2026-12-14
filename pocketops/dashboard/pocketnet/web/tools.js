@@ -1,5 +1,5 @@
 "use strict";
-// PocketNet "Tools" view: ping, traceroute, DNS lookup, HTTP check.
+// PocketNet "Tools" view: ping, traceroute, DNS lookup, HTTP check, speed test.
 // Loaded by tab.js, which calls window.zrnoNetTools.mount(el).
 (() => {
   const { esc, ip, getJSON, isPrivate } = window.zrno;
@@ -9,6 +9,7 @@
     trace: { name: "Traceroute", hint: "host or IP", note: "Every router on the way to the target, 3 probes per hop. * = that router doesn't answer (common, not an error)." },
     dns: { name: "DNS", hint: "name, or IP for reverse lookup", note: "Asks the Pi's resolver, or any DNS server you give (e.g. 1.1.1.1 or dns.google), to compare answers and speed." },
     http: { name: "HTTP", hint: "URL or host (https:// by default)", note: "One GET from the Pi: redirects, status, timing per phase and the TLS certificate. On a Pi Zero the TLS step includes ~0.4 s of the Pi's own CPU: compare sites with each other, not with a laptop." },
+    speed: { name: "Speed", hint: "", note: "Latency, download and upload through Cloudflare's speed test (speed.cloudflare.com), from the Pi. Uses roughly 10–60 MB of data, so mind phone hotspots. A Pi Zero W tops out around 20–35 Mbit/s (old 2.4 GHz Wi-Fi, slow CPU): on a faster line you see the Pi's limit, while the latency is accurate either way." },
   };
   let el, tool = "ping", job = null, timer = null;
   const $ = (s) => el.querySelector(s);
@@ -44,6 +45,7 @@
     tool = t;
     el.querySelectorAll("#tl-tools button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t));
     $("#tl-target").placeholder = TOOLS[t].hint;
+    $("#tl-target").hidden = t === "speed"; // fixed server: nothing to type
     $("#tl-count").hidden = t !== "ping";
     $("#tl-type").hidden = $("#tl-server").hidden = t !== "dns";
     $("#tl-note").textContent = TOOLS[t].note;
@@ -60,7 +62,7 @@
 
   async function run() {
     const target = $("#tl-target").value.trim();
-    if (!target) { $("#tl-target").focus(); return; }
+    if (!target && tool !== "speed") { $("#tl-target").focus(); return; }
     const body = { tool, target, count: +$("#tl-count").value, type: $("#tl-type").value, server: tool === "dns" ? $("#tl-server").value.trim() : "" };
     const r = await fetch("api/net/tool", { method: "POST", headers: XH, body: JSON.stringify(body) });
     if (!r.ok) { $("#tl-status").innerHTML = `<span class="warn-text">${esc((await r.text()).trim())}</span>`; return; }
@@ -73,7 +75,7 @@
     try { job = await getJSON("api/net/tool"); } catch { return; }
     if (first && job.tool) { // opening Tools shows the last run, with its tool and target
       first = false;
-      $("#tl-target").value = job.target;
+      if (job.tool !== "speed") $("#tl-target").value = job.target;
       select(job.tool);
       return;
     }
@@ -95,11 +97,12 @@
     if (running) timer = setTimeout(poll, 500);
     if (!j) { $("#tl-status").textContent = ""; $("#tl-out").innerHTML = ""; return; }
 
-    const target = j.tool === "http" ? (j.http?.url || j.target) : j.target;
+    const target = j.tool === "http" ? (j.http?.url || j.target)
+      : j.tool === "speed" && j.speed?.colo ? `${j.target} (${j.speed.colo})` : j.target;
     const addr = j.addr && j.addr !== j.target ? ` (${j.addr})` : "";
     $("#tl-status").innerHTML = `${show(target)}${show(addr)} · `
-      + (j.running ? "running…" : j.error ? `<span class="bad-text">${esc(j.error)}</span>` : "done");
-    $("#tl-out").innerHTML = { ping: renderPing, trace: renderTrace, dns: renderDNS, http: renderHTTP }[j.tool](j) || "";
+      + (j.running ? (j.tool === "speed" && j.speed ? `measuring ${j.speed.phase}…` : "running…") : j.error ? `<span class="bad-text">${esc(j.error)}</span>` : "done");
+    $("#tl-out").innerHTML = { ping: renderPing, trace: renderTrace, dns: renderDNS, http: renderHTTP, speed: renderSpeed }[j.tool](j) || "";
   }
 
   function renderPing(j) {
@@ -173,6 +176,31 @@
     }
     return `${h.note ? `<p class="desc tl-sum">${show(h.note)}</p>` : ""}<table class="tl-table">${hops}</table>
       <dl class="tl-kv">${kv.map(([k, v]) => `<dt>${k}</dt><dd class="mono">${v}</dd>`).join("")}</dl>`;
+  }
+
+  function renderSpeed(j) {
+    const s = j.speed;
+    if (!s) return "";
+    const num = (v) => (v < 10 ? v.toFixed(1) : Math.round(v));
+    const tile = (label, main, sub, on) =>
+      `<div class="sp-tile${on ? " on" : ""}"><div class="desc">${label}</div><div class="sp-num mono">${main}</div><div class="desc">${sub}</div></div>`;
+    const dir = (label, d, phase) => {
+      const on = j.running && s.phase === phase;
+      const v = on && d.live ? d.live : d.mbps;
+      const main = v ? `${num(v)} <small>Mbit/s</small>` : on ? "…" : "—";
+      const sub = d.runs.length ? `${d.runs.length} transfer${d.runs.length > 1 ? "s" : ""}${d.cpu ? ` · Pi CPU ${d.cpu}%` : ""}` : "";
+      return tile(label, main, sub, on);
+    };
+    const lat = s.pings.length ? `${num(s.latencyMs)} <small>ms</small>` : j.running ? "…" : "—";
+    const tiles = `<div class="sp-tiles">
+      ${tile("Latency", lat, s.pings.length ? `jitter ${num(s.jitterMs)} ms · ${s.pings.length} samples` : "", j.running && s.phase === "latency")}
+      ${dir("Download", s.down, "download")}
+      ${dir("Upload", s.up, "upload")}</div>`;
+    const notes = [];
+    const cpu = Math.max(s.down.cpu, s.up.cpu);
+    if (cpu >= 85 && !j.running) notes.push(`<span class="warn-text">limited by the Pi</span>: its CPU was ${cpu}% busy during the transfers, so the line is probably faster than this. Latency is not affected.`);
+    if (s.bytesUsed) notes.push(`used ${(s.bytesUsed / 1e6).toFixed(1)} MB of data`);
+    return tiles + (notes.length ? `<p class="desc tl-sum">${notes.join(" · ")}</p>` : "");
   }
 
   window.zrnoNetTools = { mount, open, load: poll, render };

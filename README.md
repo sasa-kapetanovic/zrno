@@ -24,7 +24,7 @@ Its second module is **PocketNet**:
   new device, joined, left, new IP, port opened/closed.
 - 🧰 **Tools** — ping, traceroute, DNS lookup (system resolver or any server)
   and HTTP check (redirects, timing per phase, TLS certificate), run from the
-  Pi. Tap a device's IP to ping it.
+  Pi, plus an internet speed test. Tap a device's IP to ping it.
 
 Its third module is **PocketDrop**:
 
@@ -123,6 +123,15 @@ error queue (`IP_RECVERR`) with the router's address. No raw sockets, no setuid
 `ping`. (Many desktops keep ping sockets off, so those tests skip there; they
 run in Docker and on the Pi.)
 
+**Speed** measures latency, jitter, download and upload against Cloudflare's
+public speed test (`speed.cloudflare.com`, no account). Files grow from 100 kB
+to 25 MB until one transfer lasts 1.5 s, so a test takes ~10–20 s and about
+10–60 MB of data, and it only runs when you press Run. The result is all bytes
+over all time of the transfers of 1 MB or more. A Pi Zero W tops out around
+25 Mbit/s (2.4 GHz Wi-Fi with one antenna, TLS on a slow CPU): the Pi's CPU load
+is measured during the transfers, and above 85% the result says "limited by the
+Pi", because the line is probably faster. Latency is accurate either way.
+
 ## PocketDrop
 
 Files live in one folder on the Pi, `/var/lib/zrno/drop` (next to the
@@ -186,7 +195,7 @@ privacy mode) and one tab per module. Everything else is a module:
 | id    | module    | what it does |
 |-------|-----------|--------------|
 | `ops` | PocketOps | Overview (live CPU, memory, temperature, traffic), Network, Services, Logs |
-| `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP) |
+| `net` | PocketNet | Devices on the Pi's network, Tools (ping, traceroute, DNS, HTTP, speed) |
 | `drop` | PocketDrop | Files and text between phone and laptop, through the Pi |
 
 Modules are compiled in and switched on/off with `POCKETOPS_MODULES`
@@ -315,7 +324,8 @@ zrno
 2. [x] PocketOps — read-only dashboard
 3. [x] **zrno core** — split the dashboard into core + PocketOps module
 4. [x] **PocketNet** — device scan of the Pi's own subnet (ports, banners,
-       per-network history) + ping, traceroute, DNS lookup, HTTP check
+       per-network history) + ping, traceroute, DNS lookup, HTTP check,
+       internet speed test
        *(scans: only the network the Pi is on; tools: one target per run)*
 5. [x] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
        upload limits, its own folder, writes guarded by the core
