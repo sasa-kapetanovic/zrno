@@ -153,6 +153,21 @@ func TestBasicAuthForScripts(t *testing.T) {
 	if w := req(h, "GET", "/api/box", "", ok); w.Code != 200 {
 		t.Fatalf("curl -u: %d", w.Code)
 	}
+	// a browser that still remembers the old popup's password: login page anyway
+	browser := func(r *http.Request) {
+		r.SetBasicAuth("kapa", "s3cret-pass")
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+	}
+	if w := req(h, "GET", "/", "", browser); w.Code != 303 {
+		t.Fatalf("browser with remembered Basic: %d", w.Code)
+	}
+	browserAPI := func(r *http.Request) {
+		r.SetBasicAuth("kapa", "s3cret-pass")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if w := req(h, "GET", "/api/box", "", browserAPI); w.Code != 401 {
+		t.Fatalf("browser fetch with remembered Basic: %d", w.Code)
+	}
 	bad := func(r *http.Request) { r.SetBasicAuth("kapa", "nope") }
 	if w := req(h, "GET", "/api/box", "", bad); w.Code != 401 || w.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("bad basic: %d %v", w.Code, w.Header())

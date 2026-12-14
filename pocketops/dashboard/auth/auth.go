@@ -8,7 +8,8 @@
 // spare the SD card.
 //
 // Basic auth still works for scripts (curl -u), but the server never asks
-// for it, so browsers never show the popup again. Wrong passwords, by form
+// for it and ignores it from browsers (see fromBrowser), so they always get
+// the login page. Wrong passwords, by form
 // or Basic, lock that address out for a while (see limiter.go).
 package auth
 
@@ -242,7 +243,7 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if u, p, ok := r.BasicAuth(); ok {
+		if u, p, ok := r.BasicAuth(); ok && !fromBrowser(r) {
 			ip := clientIP(r)
 			if wait := a.lim.blocked(ip); wait > 0 {
 				tooMany(w, wait)
@@ -263,6 +264,14 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 		}
 		http.Error(w, "login needed", http.StatusUnauthorized)
 	})
+}
+
+// fromBrowser: browsers mark every request with Sec-Fetch-* headers; curl
+// and scripts don't. Browsers that once used the old Basic auth popup keep
+// sending those credentials on their own, which must not skip the login
+// page, so Basic auth is for scripts only.
+func fromBrowser(r *http.Request) bool {
+	return r.Header.Get("Sec-Fetch-Mode") != "" || r.Header.Get("Sec-Fetch-Site") != ""
 }
 
 // --- API --------------------------------------------------------------------------

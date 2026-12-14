@@ -77,7 +77,16 @@ func TestCore(t *testing.T) {
 	if w := get(t, h, "/api/ops/logs?prio=nope", true); w.Code != 400 {
 		t.Errorf("bad log priority: %d", w.Code)
 	}
-	// writes need the dashboard's own header, for every module
+	// writes need the dashboard's own header, for every module (logged in
+	// the way a browser is: with a session cookie)
+	lr := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"user":"u","password":"p"}`))
+	lr.Header.Set("X-Zrno", "1")
+	lw := httptest.NewRecorder()
+	h.ServeHTTP(lw, lr)
+	if lw.Code != 200 {
+		t.Fatalf("login: %d", lw.Code)
+	}
+	session := lw.Result().Cookies()[0]
 	for _, c := range []struct {
 		hdr  map[string]string
 		want int
@@ -87,7 +96,7 @@ func TestCore(t *testing.T) {
 		{map[string]string{"X-Zrno": "1", "Sec-Fetch-Site": "same-origin"}, 204},
 	} {
 		r := httptest.NewRequest("PUT", "/api/drop/files/a.txt", strings.NewReader("hi"))
-		r.SetBasicAuth("u", "p")
+		r.AddCookie(session)
 		for k, v := range c.hdr {
 			r.Header.Set(k, v)
 		}
