@@ -78,3 +78,20 @@ tr.net-off td { opacity: .55; }
 .sp-tile.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .sp-num { font-size: 28px; margin: 4px 0 2px; }
 .sp-num small { font-size: 13px; color: var(--muted); }
+
+/* changes: pages */
+.net-pager { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; }
+#net-pages { display: flex; align-items: center; gap: 6px; }
+.net-pager button { min-width: 36px; }
+@media (max-width: 480px) {
+  .net-pager, #net-pages { gap: 4px; }
+  .net-pager button { min-width: 34px; padding: 6px 8px; }
+}
+.net-pager button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); cursor: default; }
+.net-pageinfo { text-align: center; margin: 6px 0 0; }
+.net-pager button {
+  background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+  padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.net-pager button:hover:not(:disabled) { border-color: var(--accent); }
+.net-pager button:disabled { opacity: .35; cursor: default; }

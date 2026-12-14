@@ -388,11 +388,29 @@ type Event struct {
 	DevIP  string `json:"ip"`
 }
 
-func (n *netDB) events(netID string, limit int) ([]Event, error) {
+// EventPage: one page of a network's changes, newest first.
+type EventPage struct {
+	Events []Event `json:"events"`
+	Total  int     `json:"total"` // all changes kept for this network
+	Offset int     `json:"offset"`
+	Limit  int     `json:"limit"`
+}
+
+func (n *netDB) eventPage(netID string, offset, limit int) (EventPage, error) {
+	p := EventPage{Offset: offset, Limit: limit}
+	if err := n.db.QueryRow(`SELECT COUNT(*) FROM net_events WHERE network_id = ?`, netID).Scan(&p.Total); err != nil {
+		return p, err
+	}
+	var err error
+	p.Events, err = n.events(netID, offset, limit)
+	return p, err
+}
+
+func (n *netDB) events(netID string, offset, limit int) ([]Event, error) {
 	rows, err := n.db.Query(`
 		SELECT e.t, e.kind, e.detail, d.label, d.name, d.vendor, d.ip
 		FROM net_events e JOIN net_devices d ON d.id = e.device_id
-		WHERE e.network_id = ? ORDER BY e.t DESC, e.id DESC LIMIT ?`, netID, limit)
+		WHERE e.network_id = ? ORDER BY e.t DESC, e.id DESC LIMIT ? OFFSET ?`, netID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

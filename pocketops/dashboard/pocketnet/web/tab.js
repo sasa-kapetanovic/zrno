@@ -26,6 +26,12 @@
     <article class="card">
       <h2>Changes <span class="desc" id="net-keep"></span></h2>
       <table id="net-events"></table>
+      <div class="net-pager" id="net-pager" hidden>
+        <button type="button" id="net-newer" title="newer changes">‹</button>
+        <span id="net-pages"></span>
+        <button type="button" id="net-older" title="older changes">›</button>
+      </div>
+      <p class="desc net-pageinfo" id="net-page"></p>
     </article>
     </div>
     <div id="net-v-tools" hidden></div>`;
@@ -76,7 +82,13 @@
     sel.value = selected;
     $("#net-rename").disabled = !selected;
   }
-  $("#net-net").onchange = (e) => { selected = e.target.value; load(); };
+  $("#net-net").onchange = (e) => { selected = e.target.value; evOffset = 0; load(); };
+  $("#net-newer").onclick = () => { evOffset = Math.max(0, evOffset - PAGE); loadEvents(); };
+  $("#net-older").onclick = () => { evOffset += PAGE; loadEvents(); };
+  $("#net-pages").onclick = (e) => {
+    const n = +e.target.dataset.page;
+    if (n) { evOffset = (n - 1) * PAGE; loadEvents(); }
+  };
 
   async function label(kind, id, current) {
     const v = prompt(kind === "network" ? "Name this network (e.g. Office)" : "Name this device (e.g. Printer)", current || "");
@@ -169,7 +181,40 @@
     if (p.running) timer = setTimeout(poll, 1000);
   }
 
-  function renderEvents(ev) {
+  // pageList(6, 12) → [1, 0, 5, 6, 7, 0, 12]: up to 7 pages all, otherwise
+  // first, last and the pages around the current one; 0 = a gap ("…").
+  // narrow (phones): without the neighbours, which ‹ › already reach:
+  // [1, 0, 6, 0, 12].
+  function pageList(cur, pages, narrow = false) {
+    if (pages <= (narrow ? 5 : 7)) return Array.from({ length: pages }, (_, i) => i + 1); // all fit
+    const near = narrow ? [cur] : [cur - 1, cur, cur + 1];
+    const want = new Set([1, pages, ...near].filter((n) => n >= 1 && n <= pages));
+    const out = [];
+    let prev = 0;
+    for (const n of [...want].sort((a, b) => a - b)) {
+      if (n - prev === 2) out.push(n - 1); // a gap of one page: show it, not "…"
+      else if (n - prev > 2) out.push(0);
+      out.push(n);
+      prev = n;
+    }
+    return out;
+  }
+
+  // changes come in pages of 20, newest first; evOffset is the page shown
+  const PAGE = 20;
+  let evOffset = 0;
+  function renderEvents(pg) {
+    const ev = pg.events || [];
+    const pages = Math.max(1, Math.ceil(pg.total / PAGE));
+    $("#net-pager").hidden = pg.total <= PAGE;
+    const cur = Math.floor(pg.offset / PAGE) + 1;
+    $("#net-page").hidden = pg.total <= PAGE;
+    $("#net-page").textContent = `page ${cur} of ${pages} · ${pg.total} changes, newest first`;
+    const narrow = matchMedia("(max-width: 480px)").matches;
+    $("#net-pages").innerHTML = pageList(cur, pages, narrow).map((n) => n === 0 ? '<span class="desc">…</span>'
+      : `<button type="button" data-page="${n}"${n === cur ? ' class="on" aria-current="page"' : ""}>${n}</button>`).join("");
+    $("#net-newer").disabled = pg.offset <= 0;
+    $("#net-older").disabled = pg.offset + PAGE >= pg.total;
     const rows = ev.map((e) => {
       const [txt, cls] = evText[e.kind] || [e.kind, ""];
       const who = isPrivate() ? `host-${e.ip.split(".").pop()}` : e.device;
@@ -185,7 +230,18 @@
     const q = "?network=" + encodeURIComponent(selected);
     try { data = await getJSON("api/net/devices" + q); } catch { return; }
     render();
-    try { renderEvents(await getJSON("api/net/events" + q + "&limit=100")); } catch { /* keep old */ }
+    await loadEvents();
+  }
+
+  async function loadEvents() {
+    const q = `?network=${encodeURIComponent(selected)}&limit=${PAGE}&offset=${evOffset}`;
+    let pg;
+    try { pg = await getJSON("api/net/events" + q); } catch { return; } // keep old
+    if (evOffset > 0 && evOffset >= pg.total) { // old changes expired: back to the last page
+      evOffset = Math.max(0, (Math.ceil(pg.total / PAGE) - 1) * PAGE);
+      return loadEvents();
+    }
+    renderEvents(pg);
   }
 
   // while scanning: poll progress; when done, jump to the scanned network
@@ -195,7 +251,7 @@
     const p = data?.progress;
     if (wasRunning && p && !p.running) {
       await loadNetworks();
-      if (p.network && p.network !== selected) { selected = p.network; renderNetworks(); await load(); }
+      if (p.network && p.network !== selected) { selected = p.network; evOffset = 0; renderNetworks(); await load(); }
     }
     wasRunning = !!p?.running;
   }
