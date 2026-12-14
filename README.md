@@ -212,6 +212,7 @@ pocketops/
 │   ├── ops/                 PocketOps module (metrics, network, services, logs)
 │   ├── pocketnet/           PocketNet module (device scan, tools)
 │   └── drop/                PocketDrop module (file sharing)
+├── polkit/50-zrno.rules     the only privileges the dashboard has (restart, Wi-Fi)
 ├── scripts/
 │   ├── wifi-fallback.sh     the Smart AP logic
 │   ├── install.sh           one-time setup on the Pi: AP profile, priorities, fallback service
@@ -280,7 +281,27 @@ and log in with `POCKETOPS_USER` / `POCKETOPS_PASSWORD` from
 - **Scripts** — `curl -u <user> …` (Basic auth) still works; the server just
   never asks for it, so browsers don't show their popup.
 - Changing the password: edit `/etc/pocketops/dashboard.env` and restart the
-  service. Existing sessions stay logged in; use "log out other devices".
+  service. Every device is logged out (only a salted PBKDF2 fingerprint of
+  the password is kept, to notice the change).
+
+### Actions
+
+PocketOps can **restart** the services it shows (Services view) and **add or
+forget saved Wi-Fi networks** (Network view). The dashboard still runs as the
+unprivileged `pocketops` user; a polkit rule
+([`pocketops/polkit/50-zrno.rules`](pocketops/polkit/50-zrno.rules), installed
+by `make deploy`) allows exactly this and nothing more:
+
+| allowed | refused |
+|---|---|
+| `restart` of the 8 listed units | `stop`, `start`, `enable`, `mask`, any other unit, reboot |
+| add / delete saved NetworkManager connections | everything else NetworkManager offers |
+
+The dashboard itself refuses to forget the Pi's own access point or the network
+it is connected to (either would cut it off). New networks are picked up by the
+Wi-Fi fallback by priority. Every action, and every refused one, is in the
+service's journal with who did it and from which address
+(`journalctl -u pocketops-dashboard | grep action:`).
 
 ## Contributing / committing
 
@@ -338,8 +359,8 @@ zrno
        *(scans: only the network the Pi is on; tools: one target per run)*
 5. [x] **PocketDrop** — phone ⇄ Pi file sharing, works on the AP with no internet;
        upload limits, its own folder, writes guarded by the core
-6. [ ] **Login and actions** — [x] proper login (sessions, log out, lockout);
-       [ ] actions: add Wi-Fi networks, restart services
+6. [x] **Login and actions** — proper login (sessions, log out, lockout);
+       actions: restart services, add/forget Wi-Fi networks (narrow polkit rule)
 7. [ ] **PocketSensors** — Bluetooth LE sensors first (built-in radio, no wiring),
        wired sensors later
 8. [ ] **PocketRunner** — UI over systemd timers: what ran, when, with what result

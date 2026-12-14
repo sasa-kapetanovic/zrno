@@ -18,6 +18,29 @@ pre#logout {
   margin: 0; max-height: 65vh; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.5;
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre;
 }
+/* actions */
+.ops-btn {
+  background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted);
+  padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.ops-btn:hover { color: var(--text); border-color: var(--accent); }
+.ops-btn:disabled { opacity: .5; cursor: wait; }
+#saved .ops-btn:hover { border-color: var(--red); color: var(--red); }
+.ops-msg { margin: 8px 0 0; min-height: 1.2em; }
+.ops-msg:empty { display: none; }
+.ops-add { margin-top: 12px; }
+.ops-add summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+#wifi-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; align-items: end; }
+#wifi-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+#wifi-form input:not([type=checkbox]) {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 15px;
+}
+#wifi-form .ops-chk { flex-direction: row; align-items: center; gap: 6px; }
+#wifi-form button {
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px; padding: 8px 14px; font: inherit;
+}
 #ops-updated { text-align: center; margin-top: 8px; }
 
 @media (max-width: 520px) {

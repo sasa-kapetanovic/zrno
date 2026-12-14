@@ -34,7 +34,7 @@ run-local:
 deploy: build
 	ssh $(PI) 'mkdir -p $(STAGE)'
 	scp -q $(BIN) systemd/pocketops-dashboard.service scripts/wifi-fallback.sh \
-		scripts/install-dashboard.sh $(PI):$(STAGE)/
+		scripts/install-dashboard.sh polkit/50-zrno.rules $(PI):$(STAGE)/
 	ssh $(PI) "cd $(STAGE) && sudo DASH_PSK='$(DASH_PSK)' bash install-dashboard.sh"
 
 logs:
